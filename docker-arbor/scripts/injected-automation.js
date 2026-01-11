@@ -766,6 +766,8 @@
       log('info', '[TTS] WebSocket connected');
       
       // TTS setup: AUDIO modality with voice config
+      // Note: Gemini TTS endpoint doesn't support TEXT + AUDIO modalities together (closes with error 1007)
+      // We only get audio responses, no text
       ttsWs.send(JSON.stringify({
         setup: {
           model: 'models/gemini-2.0-flash-exp',
@@ -797,10 +799,33 @@
         // Handle audio response
         if (data.serverContent && data.serverContent.modelTurn) {
           const parts = data.serverContent.modelTurn.parts || [];
+
+          // Extract text response if available
+          let responseText = '';
+          for (let i = 0; i < parts.length; i++) {
+            const part = parts[i];
+            if (part.text) {
+              responseText += part.text;
+            }
+          }
+
+          // Log LLM text response
+          if (responseText && window.__arborConversationLog) {
+            window.__arborConversationLog('llm', 'Generated response', responseText).catch(() => {});
+          }
+
+          // Process audio parts
           for (let i = 0; i < parts.length; i++) {
             const part = parts[i];
             if (part.inlineData && part.inlineData.mimeType && part.inlineData.mimeType.startsWith('audio/')) {
               log('info', '[TTS] Playing audio response...');
+
+              // Log TTS event with text if available
+              if (window.__arborConversationLog) {
+                const logDetail = responseText ? responseText.slice(0, 100) : 'Audio response';
+                window.__arborConversationLog('tts', 'Playing audio response', logDetail).catch(() => {});
+              }
+
               playAudioBase64(part.inlineData.data);
             }
           }
@@ -843,9 +868,15 @@
       
       if (text) {
         log('info', '📝 Interviewer:', text);
-        
+
+        // Log to conversation logger
+        if (window.__arborConversationLog) {
+          window.__arborConversationLog('stt', 'Transcript received', text).catch(e => {});
+        }
+
         // Always update transcription time and buffer - keep listening even while responding
-        transcriptBuffer += ' ' + text;
+        // STT fragments already include proper spacing, so concatenate directly
+        transcriptBuffer += text;
         lastTranscriptionTime = Date.now();
         
         // Cancel "no audio heard" timer since we just heard something
@@ -872,7 +903,13 @@
           const question = transcriptBuffer.trim();
           if (question.length > 0) {
             log('info', '⏱️ Processing question...');
-            
+
+            // Log complete question received
+            if (window.__arborConversationLog) {
+              window.__arborConversationLog('umi', question, true).catch(e => {});
+              window.__arborConversationLog('bot', 'Question complete, preparing response').catch(e => {});
+            }
+
             // Save captured audio file before processing
             if (capturedAudioChunks.length > 0 && window.__arborSaveAudioFile) {
               const questionId = Date.now();
@@ -992,12 +1029,17 @@
   
   function generateResponse(question) {
     if (isWaitingForResponse) return;
-    
+
     isWaitingForResponse = true;
     // Note: Don't set isPlayingTTS here - let playAudioBase64 set it when audio arrives
-    
+
     log('info', '🤔 Generating response for:', question.slice(0, 80));
-    
+
+    // Log LLM event with full question
+    if (window.__arborConversationLog) {
+      window.__arborConversationLog('llm', 'Generating response', question).catch(() => {});
+    }
+
     // Use TTS WebSocket to generate audio response
     if (ttsWs && ttsWs.readyState === WebSocket.OPEN && ttsReady) {
       log('info', '💬 Sending to TTS...');
@@ -1041,9 +1083,14 @@
       log('debug', 'Cooldown already in progress, skipping...');
       return;
     }
-    
+
     log('debug', 'Starting cooldown...');
     isInCooldown = true;
+
+    // Log BOT cooldown event
+    if (window.__arborConversationLog) {
+      window.__arborConversationLog('bot', 'Response complete, starting cooldown').catch(() => {});
+    }
     
     if (cooldownTimer) clearTimeout(cooldownTimer);
     
@@ -1086,6 +1133,11 @@
         transcriptBuffer = '';
         lastQuestion = '';
         log('info', '✓ Ready for next question');
+
+        // Log BOT ready event
+        if (window.__arborConversationLog) {
+          window.__arborConversationLog('bot', 'Ready for next question').catch(() => {});
+        }
       }
 
       // DISABLED: "No audio heard" check causes issues when Umi is still speaking after cooldown

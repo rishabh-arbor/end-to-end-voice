@@ -122,31 +122,60 @@ async function injectAutomation(page, options = {}) {
     }
   });
   
-  // Set up audio file saver - saves audio files to runtime directory
+  // Set up audio file saver - saves audio files to recordings directory
   await page.exposeFunction('__arborSaveAudioFile', async (base64Audio, filename, sampleRate) => {
     const fs = require('fs');
     const pathMod = require('path');
-    const os = require('os');
-    
+
     try {
-      // Create runtime directory
-      const runtimeDir = pathMod.join(os.tmpdir(), 'arbor-audio-runtime');
-      if (!fs.existsSync(runtimeDir)) {
-        fs.mkdirSync(runtimeDir, { recursive: true });
+      // Create recordings directory in project root
+      const recordingsDir = pathMod.join(__dirname, '..', '..', 'recordings');
+      if (!fs.existsSync(recordingsDir)) {
+        fs.mkdirSync(recordingsDir, { recursive: true });
       }
-      
+
       // Decode base64 to buffer
       const buffer = Buffer.from(base64Audio, 'base64');
-      
+
       // Save file
-      const filePath = pathMod.join(runtimeDir, filename);
+      const filePath = pathMod.join(recordingsDir, filename);
       fs.writeFileSync(filePath, buffer);
-      
+
       console.log(`[audio-file] Saved: ${filename} (${buffer.length} bytes, ${sampleRate || 'unknown'}Hz) -> ${filePath}`);
       return filePath;
     } catch (e) {
       console.error('[audio-file] Save error:', e.message);
       return null;
+    }
+  });
+
+  // Set up conversation logger bridge
+  await page.exposeFunction('__arborConversationLog', async (type, event, details) => {
+    if (options.conversationLogger) {
+      try {
+        switch (type) {
+          case 'umi':
+            await options.conversationLogger.logUmi(event, details);
+            break;
+          case 'stt':
+            await options.conversationLogger.logSTT(event, details);
+            break;
+          case 'llm':
+            await options.conversationLogger.logLLM(event, details);
+            break;
+          case 'tts':
+            await options.conversationLogger.logTTS(event, details);
+            break;
+          case 'bot':
+            await options.conversationLogger.logBot(event, details);
+            break;
+          case 'separator':
+            await options.conversationLogger.writeSeparator(event);
+            break;
+        }
+      } catch (e) {
+        console.error('[conversation-log] Error:', e.message);
+      }
     }
   });
   

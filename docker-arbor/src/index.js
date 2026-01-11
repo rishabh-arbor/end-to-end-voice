@@ -11,6 +11,7 @@ const { launchBrowser, closeBrowser } = require('./browser/puppeteer-launcher');
 const { navigateToInterview, injectAutomation, setupAudioDevices } = require('./browser/page-controller');
 const { createLLMClient } = require('./llm/client');
 const { createConversation } = require('./llm/conversation');
+const ConversationLogger = require('./utils/conversation-logger');
 
 // Environment variables
 const INTERVIEW_URL = process.env.INTERVIEW_URL;
@@ -68,8 +69,9 @@ async function main() {
   let browser = null;
   let page = null;
   let llmClient = null;
+  let conversationLogger = null;
   let timeoutId = null;
-  
+
   try {
     // Set up timeout
     timeoutId = setTimeout(() => {
@@ -77,39 +79,45 @@ async function main() {
       cleanup();
       process.exit(0);
     }, TIMEOUT_SECONDS * 1000);
-    
+
+    // Initialize conversation logger
+    logger.info('Starting conversation logger...');
+    conversationLogger = new ConversationLogger('./logs');
+    await conversationLogger.startSession();
+
     // Launch browser
     logger.info('Launching browser...');
     browser = await launchBrowser();
     page = await browser.newPage();
-    
+
     // Set up audio devices in browser context
     logger.info('Setting up audio devices...');
     await setupAudioDevices(page, INTERVIEW_URL);
-    
+
     // Navigate to interview
     logger.info(`Navigating to interview: ${INTERVIEW_URL}`);
     await navigateToInterview(page, INTERVIEW_URL);
-    
+
     // Create LLM client its kind of experimental so dont mind, not used
     logger.info('Creating LLM client...');
     llmClient = createLLMClient({
       apiKey: GEMINI_API_KEY,
       logger,
     });
-    
+
     // Create conversation manager
     const conversation = createConversation({
       llmClient,
       logger,
     });
-    
+
     // Inject automation script
     logger.info('Injecting automation script...');
     await injectAutomation(page, {
       password: INTERVIEW_PASSWORD,
       geminiApiKey: GEMINI_API_KEY,
       conversation,
+      conversationLogger,
       logger,
     });
     
@@ -142,11 +150,19 @@ async function main() {
   async function cleanup() {
     logger.info('Cleaning up...');
     isHealthy = false;
-    
+
     if (timeoutId) {
       clearTimeout(timeoutId);
     }
-    
+
+    if (conversationLogger) {
+      try {
+        await conversationLogger.endSession();
+      } catch (e) {
+        logger.debug('Error closing conversation logger:', e.message);
+      }
+    }
+
     if (llmClient) {
       try {
         llmClient.close();
@@ -154,7 +170,7 @@ async function main() {
         logger.debug('Error closing LLM client:', e.message);
       }
     }
-    
+
     if (browser) {
       try {
         await closeBrowser(browser);
@@ -162,7 +178,7 @@ async function main() {
         logger.debug('Error closing browser:', e.message);
       }
     }
-    
+
     healthServer.close();
   }
 }
