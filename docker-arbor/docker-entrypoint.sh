@@ -66,9 +66,35 @@ export XDG_RUNTIME_DIR=/run/pulse
 export PULSE_RUNTIME_PATH=/run/pulse
 export HOME=/root
 
-# Create PulseAudio config for container/root
+# Create PulseAudio config for system mode
+# System mode uses /etc/pulse/system.pa instead of user config
+mkdir -p /etc/pulse
+cat > /etc/pulse/system.pa << 'PACONFIG'
+# PulseAudio config for Docker container (system mode)
+.fail
+
+# Load essential modules
+load-module module-null-sink sink_name=virtual_speaker sink_properties=device.description="Virtual_Speaker"
+load-module module-remap-source master=virtual_speaker.monitor source_name=virtual_mic source_properties=device.description="Virtual_Mic"
+
+# Set defaults
+set-default-sink virtual_speaker
+set-default-source virtual_mic
+
+# Native protocol for local clients
+load-module module-native-protocol-unix auth-anonymous=1 socket=/run/pulse/native
+
+# Allow connections
+load-module module-always-sink
+
+# ALSA compatibility - critical for Chromium
+load-module module-alsa-sink device=default sink_name=alsa_output sink_properties=device.description="ALSA_Output" 2>/dev/null || true
+load-module module-alsa-source device=default source_name=alsa_input source_properties=device.description="ALSA_Input" 2>/dev/null || true
+PACONFIG
+
+# Also create user config as fallback
 cat > /root/.config/pulse/default.pa << 'PACONFIG'
-# PulseAudio config for Docker container
+# PulseAudio config for Docker container (user mode fallback)
 .fail
 
 # Load essential modules
@@ -131,15 +157,17 @@ sleep 1
 
 # Start PulseAudio with our config
 echo "[audio] Starting PulseAudio daemon..."
+# Note: Using --system=yes because we're running as root in Docker
 pulseaudio --daemonize=yes \
-    --system=no \
+    --system=yes \
     --realtime=no \
     --exit-idle-time=-1 \
     --disallow-exit \
+    --disallow-module-loading=no \
     --log-target=stderr \
     --log-level=notice \
     -n \
-    --file=/root/.config/pulse/default.pa \
+    --file=/etc/pulse/system.pa \
     2>&1 || true
 
 # Set PULSE_SERVER for clients

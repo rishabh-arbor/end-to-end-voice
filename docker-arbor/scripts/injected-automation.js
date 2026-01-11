@@ -28,7 +28,7 @@
   // Timing configuration
   const AUTO_CLICK_INTERVAL_MS = 2000;
   const AUDIO_CHUNK_DURATION_MS = 2000;
-  const RESPONSE_DELAY_MS = 8000;  // Increased to 8 seconds to wait for complete questions
+  const RESPONSE_DELAY_MS = 12000;  // Increased to 12 seconds to wait for complete questions (prevents premature cutoff)
   const COOLDOWN_MS = 15000;
   
   // ============================================================
@@ -49,14 +49,6 @@
   let playbackContext = null;
   const playbackQueue = [];
   let isPlayingTTS = false;
-  
-  // Debug tracking for RCA
-  let debugLogId = 0;
-  let activePlayNextCalls = 0;
-  let lastChunkArrivalTime = 0;
-  let lastFlagChangeTime = 0;
-  let lastFlagChangeReason = '';
-  let playbackStartTimes = new Map();
   
   // Conversation state
   let transcriptBuffer = '';
@@ -317,7 +309,7 @@
       
       // Create a destination to merge all audio sources
       const merger = captureContext.createChannelMerger(2);
-
+      
       // Track WebRTC sources - store globally so worklet can access
       window._arborHasWebRTCSource = false;
 
@@ -339,7 +331,7 @@
                 const stream = new MediaStream([event.track]);
                 const source = captureContext.createMediaStreamSource(stream);
                 source.connect(merger);
-                window._arborHasWebRTCSource = true;
+                window._arborHasWebRTCSource = true;  // Mark that we have WebRTC audio
                 log('info', '✓ Capturing WebRTC downlink audio (Umi voice - will NOT skip during TTS)');
               } catch (e) {
                 log('error', 'Failed to capture WebRTC audio:', e.message);
@@ -488,35 +480,29 @@
       
       // Handle incoming audio samples
       captureWorklet.port.onmessage = function(event) {
-        // IMPORTANT FIX: Don't skip WebRTC downlink (Umi's voice) during TTS/cooldown
-        // Only skip if we don't have a WebRTC source (which would be echo from TTS)
-        //
-        // The problem was: agent plays TTS → sets isPlayingTTS=true → blocks ALL audio for 15s
-        // But Umi might be speaking during this time! So we miss her questions.
-        //
-        // The fix: If we have WebRTC downlink, ALWAYS capture it (it's Umi's voice, not echo)
-        // Echo comes from virtual_mic monitoring virtual_speaker, which we can't fully prevent
-        // in commit 1's simple architecture, but it's acceptable since Gemini filters it via STT
+        // ECHO PREVENTION:
+        // ALWAYS skip audio during TTS playback to prevent the agent from hearing itself
+        // This is critical because our TTS is played through PulseAudio which feeds back
+        // into the virtual microphone that captures to Umi.
+
+        if (isPlayingTTS || isWaitingForResponse) {
+          // Skip during TTS playback or response cooldown
+          return;
+        }
 
         const samples = event.data;
-        
-        // Check if there's actual audio (not silence)
-        let hasAudio = false;
-        for (let i = 0; i < samples.length; i++) {
-          if (Math.abs(samples[i]) > 0.01) {
-            hasAudio = true;
-            break;
-          }
-        }
-        
-        if (!hasAudio) return; // Skip silent chunks
-        
+
+        // CONTINUOUS AUDIO STREAM:
+        // Always send audio to Gemini STT, even if it's silence
+        // This prevents VAD from interpreting gaps as "end of utterance"
+        // Gemini will handle silence detection on its end
+
         // Convert Float32 to Int16
         for (let i = 0; i < samples.length; i++) {
           const s = Math.max(-1, Math.min(1, samples[i]));
           pcmBuffer.push(s < 0 ? s * 0x8000 : s * 0x7FFF);
         }
-        
+
         // Check if we have enough samples for a chunk
         if (pcmBuffer.length >= samplesPerChunk) {
           const chunk = pcmBuffer.slice(0, samplesPerChunk);
@@ -577,16 +563,20 @@
   function playAudioBase64(base64Data, sampleRate) {
     sampleRate = sampleRate || 24000;
     console.log('[arbor] playAudioBase64 called, queue length:', playbackQueue.length, 'isPlaying:', isPlayingTTS);
-    
+
     // Accumulate response audio chunks for saving
     responseAudioChunks.push(base64Data);
-    
+
     // Queue for sequential playback
     playbackQueue.push({ data: base64Data, rate: sampleRate });
-    
-    if (!isPlayingTTS) {
-      console.log('[arbor] Starting playNextFromQueue...');
+
+    // ATOMIC: Only start if queue was empty BEFORE we added our chunk
+    if (playbackQueue.length === 1 && !isPlayingTTS) {
+      console.log('[arbor] Starting playNextFromQueue (queue was empty)...');
+      isPlayingTTS = true;  // Set flag IMMEDIATELY to prevent race
       playNextFromQueue();
+    } else {
+      console.log('[arbor] Chunk queued (processor already running, queue:', playbackQueue.length, ')');
     }
   }
   
@@ -1060,19 +1050,50 @@
     cooldownTimer = setTimeout(function() {
       isPlayingTTS = false;
       isWaitingForResponse = false;
-      transcriptBuffer = '';
       isInCooldown = false;
       hasAskedToRepeat = false;  // Reset repeat flag after cooldown
-      log('info', '✓ Ready for next question');
-      
-      // After cooldown, start monitoring for "no audio heard"
-      // Reset transcription time to now (we're ready to listen)
-      lastTranscriptionTime = Date.now();
-      startNoAudioCheck();
-      
-      // Clear last question after cooldown (new conversation turn)
-      // This allows the same question to be asked again after a response
-      lastQuestion = '';
+
+      // Check if we received transcripts during cooldown
+      const bufferedQuestion = transcriptBuffer.trim();
+      if (bufferedQuestion.length > 0) {
+        log('info', '✓ Ready for next question (question received during cooldown, starting timer)');
+
+        // Clear last question to allow processing this new one
+        lastQuestion = '';
+
+        // Start response delay timer for the buffered question
+        if (responseTimer) clearTimeout(responseTimer);
+        responseTimer = setTimeout(function() {
+          const question = transcriptBuffer.trim();
+          if (question.length > 0) {
+            log('info', '⏱️ Processing question received during cooldown...');
+
+            // Check if this is the same question as before
+            if (isSameQuestion(question, lastQuestion)) {
+              log('info', '🔄 Same question detected, asking to repeat...');
+              askToRepeatQuestion();
+            } else {
+              // New question - store it and generate response
+              lastQuestion = question;
+              generateResponse(question);
+            }
+
+            transcriptBuffer = '';
+          }
+        }, RESPONSE_DELAY_MS);
+      } else {
+        // No buffered question, just clear and wait
+        transcriptBuffer = '';
+        lastQuestion = '';
+        log('info', '✓ Ready for next question');
+      }
+
+      // DISABLED: "No audio heard" check causes issues when Umi is still speaking after cooldown
+      // The timer fires even when we're receiving transcriptions because audio worklet
+      // was skipping during TTS playback
+      //
+      // lastTranscriptionTime = Date.now();
+      // startNoAudioCheck();
     }, COOLDOWN_MS);
   }
   
