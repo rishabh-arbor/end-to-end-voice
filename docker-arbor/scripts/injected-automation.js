@@ -1,16 +1,18 @@
 /**
  * Injected Automation Script
- * 
+ *
  * This script is injected into the interview page and handles:
  * - Auto-clicking progress buttons (Get Started, Continue, etc.)
  * - Filling password fields
- * - Audio capture from virtual_mic (interviewer audio)
- * - Audio playback to virtual_speaker (TTS response)
+ * - Audio playback via PulseAudio (Gemini responses)
+ * - Conversation state management
  * - Communication with the Node.js host process
- * 
+ *
+ * NOTE: Audio CAPTURE is now handled by PulseAudio parec in Node.js (page-controller.js)
+ * which captures from virtual_speaker.monitor. This script only handles playback.
+ *
  * Placeholders replaced at runtime:
  * - __PASSWORD__ - Interview password
- * - __GEMINI_API_KEY__ - Gemini API key
  */
 
 (function() {
@@ -21,13 +23,11 @@
   // ============================================================
   // CONFIGURATION (replaced at runtime by page-controller.js)
   // ============================================================
-  
+
   let PASSWORD = '__PASSWORD__';
-  let GEMINI_API_KEY = '__GEMINI_API_KEY__';
   
   // Timing configuration
   const AUTO_CLICK_INTERVAL_MS = 2000;
-  const AUDIO_CHUNK_DURATION_MS = 2000;
   const RESPONSE_DELAY_MS = 12000;  // Increased to 12 seconds to wait for complete questions (prevents premature cutoff)
   const COOLDOWN_MS = 15000;
   
@@ -38,11 +38,7 @@
   let isInitialized = false;
   let tickCounter = 0;
   
-  // Audio state
-  let captureContext = null;
-  let captureStream = null;
-  let captureWorklet = null;
-  let pcmBuffer = [];
+  // Audio state (capture now handled by PulseAudio in Node.js)
   let isCapturing = false;
   
   // Playback state
@@ -61,20 +57,13 @@
   let isInCooldown = false;  // Prevent multiple cooldown calls
   let hasAskedToRepeat = false;  // Prevent "no audio heard" loop
   
-  // Audio file tracking
+  // Audio file tracking with turn counter for sequential naming
   let capturedAudioChunks = [];  // Accumulate captured audio chunks
   let responseAudioChunks = [];  // Accumulate response audio chunks
-  let currentQuestionId = null;  // Track current question for file naming
+  let turnCounter = 0;  // Sequential turn counter (001, 002, 003...)
   
-  // Gemini WebSockets (separate for STT and TTS)
-  let sttWs = null;       // STT: listens to interviewer audio
-  let sttReady = false;
-  let ttsWs = null;       // TTS: speaks the response
-  let ttsReady = false;
-  
-  // Legacy alias
-  let geminiWs = null;
-  let geminiReady = false;
+  // Gemini Live API (managed by Node.js SDK via bridge)
+  // No WebSocket code needed - handled by SDK in Node.js
   
   // ============================================================
   // UTILITY FUNCTIONS
@@ -134,75 +123,193 @@
       for (let i = 0; i < selects.length; i++) {
         const sel = selects[i];
         if (!isVisible(sel)) continue;
-        
+
         const label = (sel.getAttribute('aria-label') || sel.getAttribute('name') || sel.getAttribute('id') || '').toLowerCase();
         const parentText = sel.parentElement ? (sel.parentElement.innerText || '').toLowerCase() : '';
-        
+
         if (label.includes('language') || label.includes('lang') || parentText.includes('language') || parentText.includes('preferred')) {
           const options = Array.from(sel.options);
-          const englishOpt = options.find(function(o) { 
-            return o.text.toLowerCase().includes('english') || o.value.toLowerCase().includes('english'); 
+          const englishOpt = options.find(function(o) {
+            return o.text.toLowerCase().includes('english') || o.value.toLowerCase().includes('english');
           });
-          
+
           sel.focus();
           sel.click();
-          
+
           if (englishOpt) {
             sel.value = englishOpt.value;
             sel.selectedIndex = options.indexOf(englishOpt);
           } else if (options.length > 0) {
             sel.selectedIndex = 0;
           }
-          
+
           sel.dispatchEvent(new Event('change', { bubbles: true }));
           sel.dispatchEvent(new Event('input', { bubbles: true }));
           sel.blur();
-          
+
           log('info', 'Selected language from native dropdown: ' + (englishOpt ? englishOpt.text : 'first option'));
           return true;
         }
       }
-      
-      // Strategy 2: Custom dropdown (click container, wait for options, click English)
+
+      // Strategy 2: Custom dropdown - look for language selector buttons/divs
+      // First try to find a very specific language dropdown by looking for small clickable elements
+      const smallDropdowns = document.querySelectorAll('button, div[role="button"], [role="combobox"]');
+      for (let j = 0; j < smallDropdowns.length; j++) {
+        const trigger = smallDropdowns[j];
+        if (!isVisible(trigger)) continue;
+
+        const txt = (trigger.innerText || trigger.textContent || '').trim().toLowerCase();
+        const ariaLabel = (trigger.getAttribute('aria-label') || '').toLowerCase();
+
+        // Look for dropdown that shows "english" as current selection or has language in aria-label
+        if ((txt === 'english' || txt === 'en' || ariaLabel.includes('language')) && txt.length < 30) {
+          log('info', 'Found language dropdown button: "' + txt + '"');
+          trigger.click();
+          trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+          trigger.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+          // Wait for options to appear, then click English
+          setTimeout(function() {
+            const opts = document.querySelectorAll('li, [role="option"], div[class*="option"], [class*="menu"] div, [class*="dropdown"] div, [class*="item"], [data-value]');
+            log('info', 'Looking for English option among ' + opts.length + ' options');
+
+            for (let k = 0; k < opts.length; k++) {
+              const opt = opts[k];
+              const optTxt = (opt.innerText || opt.textContent || '').trim().toLowerCase();
+
+              // Only match if the text is short and specifically contains "english"
+              // Avoid matching entire containers with lots of text
+              if (optTxt.length < 50 &&
+                  (optTxt === 'english' || optTxt === 'en' ||
+                   (optTxt.includes('english') && !optTxt.includes('password') && !optTxt.includes('interview'))) &&
+                  isVisible(opt)) {
+                log('info', 'Clicking English option: "' + optTxt + '"');
+
+                // Try multiple click methods to ensure it registers
+                opt.focus();
+                opt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+                opt.click();
+                opt.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+                opt.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                opt.dispatchEvent(new Event('change', { bubbles: true }));
+                opt.dispatchEvent(new Event('input', { bubbles: true }));
+
+                // Try to find and update any hidden input or select that might store the value
+                setTimeout(function() {
+                  const hiddenInputs = document.querySelectorAll('input[type="hidden"], select');
+                  for (let h = 0; h < hiddenInputs.length; h++) {
+                    const inp = hiddenInputs[h];
+                    const inpName = (inp.getAttribute('name') || '').toLowerCase();
+                    if (inpName.includes('lang')) {
+                      inp.value = 'en';
+                      inp.dispatchEvent(new Event('change', { bubbles: true }));
+                      log('info', 'Updated hidden language input');
+                    }
+                  }
+                }, 100);
+
+                languageSelected = true; // Mark as selected immediately
+                log('info', 'Language selected successfully');
+                return;
+              }
+            }
+
+            log('warn', 'Could not find English option after opening dropdown');
+          }, 800);
+
+          // Don't mark as complete yet, wait for the setTimeout
+          return false;
+        }
+      }
+
+      // Fallback: broader search for language selector
       const dropdownTriggers = document.querySelectorAll('div, button, [role="button"], [role="combobox"], [role="listbox"]');
       for (let j = 0; j < dropdownTriggers.length; j++) {
         const trigger = dropdownTriggers[j];
         if (!isVisible(trigger)) continue;
-        
+
         const txt = (trigger.innerText || trigger.textContent || '').trim().toLowerCase();
         const ariaLabel = (trigger.getAttribute('aria-label') || '').toLowerCase();
         const parent = trigger.parentElement;
         const parentTxt = parent ? (parent.innerText || parent.textContent || '').toLowerCase() : '';
-        
-        // Check if this looks like a language selector
-        if ((parentTxt.includes('language') || ariaLabel.includes('language') || txt.includes('select')) && 
-            (txt.includes('english') || txt === '' || txt.includes('choose'))) {
+
+        // Check if this looks like a language selector - improved detection
+        const isLanguageSelector = (
+          parentTxt.includes('language') ||
+          ariaLabel.includes('language') ||
+          txt.includes('language') ||
+          (parent && parent.querySelector && parent.querySelector('[class*="language"]'))
+        );
+
+        const isTrigger = (
+          txt.includes('select') ||
+          txt.includes('choose') ||
+          txt === '' ||
+          (txt.includes('english') && txt.length < 30) ||
+          trigger.tagName.toLowerCase() === 'button'
+        );
+
+        if (isLanguageSelector && isTrigger) {
+          log('info', 'Found language selector container, clicking to open');
           trigger.click();
-          log('info', 'Opened language dropdown');
-          
-          // Wait for options to appear, then click English
+          trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+          trigger.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+          // Wait longer for options to appear, then click English
           setTimeout(function() {
-            const opts = document.querySelectorAll('li, [role="option"], div[class*="option"], [class*="menu"] div, [class*="dropdown"] div, [class*="item"]');
+            const opts = document.querySelectorAll('li, [role="option"], div[class*="option"], [class*="menu"] div, [class*="dropdown"] div, [class*="item"], [data-value]');
+            log('info', 'Looking for English option among ' + opts.length + ' options');
+
             for (let k = 0; k < opts.length; k++) {
               const opt = opts[k];
               const optTxt = (opt.innerText || opt.textContent || '').trim().toLowerCase();
-              if (optTxt === 'english' || optTxt === 'en' || optTxt.includes('english')) {
-                if (isVisible(opt)) {
-                  opt.click();
-                  opt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-                  opt.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-                  opt.dispatchEvent(new Event('change', { bubbles: true }));
-                  log('info', 'Selected English from custom dropdown');
-                  return;
-                }
+
+              // Only match if the text is short and specifically contains "english"
+              // Avoid matching entire containers with lots of text
+              if (optTxt.length < 50 &&
+                  (optTxt === 'english' || optTxt === 'en' ||
+                   (optTxt.includes('english') && !optTxt.includes('password') && !optTxt.includes('interview'))) &&
+                  isVisible(opt)) {
+                log('info', 'Clicking English option: "' + optTxt + '"');
+
+                // Try multiple click methods to ensure it registers
+                opt.focus();
+                opt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+                opt.click();
+                opt.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+                opt.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                opt.dispatchEvent(new Event('change', { bubbles: true }));
+                opt.dispatchEvent(new Event('input', { bubbles: true }));
+
+                // Try to find and update any hidden input or select that might store the value
+                setTimeout(function() {
+                  const hiddenInputs = document.querySelectorAll('input[type="hidden"], select');
+                  for (let h = 0; h < hiddenInputs.length; h++) {
+                    const inp = hiddenInputs[h];
+                    const inpName = (inp.getAttribute('name') || '').toLowerCase();
+                    if (inpName.includes('lang')) {
+                      inp.value = 'en';
+                      inp.dispatchEvent(new Event('change', { bubbles: true }));
+                      log('info', 'Updated hidden language input');
+                    }
+                  }
+                }, 100);
+
+                languageSelected = true; // Mark as selected immediately
+                log('info', 'Language selected successfully');
+                return;
               }
             }
-          }, 500);
-          
-          return true;
+
+            log('warn', 'Could not find English option after opening dropdown');
+          }, 800);
+
+          // Don't mark as complete yet, wait for the setTimeout
+          return false;
         }
       }
-      
+
       // Strategy 3: Radio buttons
       const radios = document.querySelectorAll('input[type="radio"]');
       for (let m = 0; m < radios.length; m++) {
@@ -216,7 +323,7 @@
           }
         }
       }
-      
+
       return false;
     } catch (e) {
       log('error', 'Language selection error:', e.message);
@@ -241,8 +348,8 @@
         }
       }
       
-      // Select language (only attempt a few times)
-      if (!languageSelected && tickCounter < 30) {
+      // Select language (attempt for up to 10 seconds to ensure page is loaded)
+      if (!languageSelected && tickCounter < 100) {
         if (selectLanguage()) {
           languageSelected = true;
         }
@@ -294,260 +401,35 @@
   }
   
   // ============================================================
-  // AUDIO CAPTURE (from page's audio/video elements - Umi's voice)
+  // AUDIO CAPTURE - Now handled by PulseAudio in Node.js!
   // ============================================================
-  
-  let mediaElementMonitorInterval = null;
-  
-  async function startAudioCapture() {
-    if (isCapturing) return;
-    
-    try {
-      log('info', 'Starting audio capture from page elements...');
-      
-      captureContext = new (window.AudioContext || window.webkitAudioContext)();
-      
-      // Create a destination to merge all audio sources
-      const merger = captureContext.createChannelMerger(2);
-      
-      // Track WebRTC sources - store globally so worklet can access
-      window._arborHasWebRTCSource = false;
+  //
+  // Audio capture is now done via `parec` in page-controller.js
+  // which captures from virtual_speaker.monitor (whatever plays through speaker).
+  // This simplifies the browser code - no more WebRTC interception needed.
+  //
+  // The flow is:
+  //   Umi's voice → Browser plays via WebRTC → PulseAudio speaker
+  //                                                    ↓
+  //                            parec (Node.js) captures from speaker.monitor
+  //                                                    ↓
+  //                                          Gemini Live SDK
+  //
+  // This script only needs to:
+  // 1. Handle UI automation (clicking buttons)
+  // 2. Play Gemini responses via __arborPlayAudio
+  // 3. Track conversation state for recordings
 
-      // Intercept RTCPeerConnection to capture WebRTC audio
-      function interceptWebRTC() {
-        if (window._arborWebRTCIntercepted) return;
-        window._arborWebRTCIntercepted = true;
-
-        const OriginalRTCPeerConnection = window.RTCPeerConnection;
-
-        window.RTCPeerConnection = function(config) {
-          const pc = new OriginalRTCPeerConnection(config);
-
-          pc.addEventListener('track', function(event) {
-            if (event.track.kind === 'audio') {
-              log('info', '🎤 WebRTC audio track received (Umi downlink)!');
-
-              try {
-                const stream = new MediaStream([event.track]);
-                const source = captureContext.createMediaStreamSource(stream);
-                source.connect(merger);
-                window._arborHasWebRTCSource = true;  // Mark that we have WebRTC audio
-                log('info', '✓ Capturing WebRTC downlink audio (Umi voice - will NOT skip during TTS)');
-              } catch (e) {
-                log('error', 'Failed to capture WebRTC audio:', e.message);
-              }
-            }
-          });
-
-          return pc;
-        };
-
-        // Copy prototype
-        window.RTCPeerConnection.prototype = OriginalRTCPeerConnection.prototype;
-
-        log('info', 'WebRTC interceptor installed');
-      }
-      
-      // Install WebRTC interceptor early
-      interceptWebRTC();
-      
-      // Aggressively scan for WebRTC audio streams
-      function captureExistingWebRTCAudio() {
-        // Scan ALL audio and video elements for srcObject
-        const allMedia = document.querySelectorAll('audio, video');
-        
-        allMedia.forEach(function(el) {
-          if (el._arborCapturedStream) return;
-          
-          try {
-            if (el.srcObject && el.srcObject instanceof MediaStream) {
-              const audioTracks = el.srcObject.getAudioTracks();
-              
-              if (audioTracks.length > 0) {
-                log('info', '🔊 Found WebRTC audio stream with', audioTracks.length, 'track(s)');
-                
-                audioTracks.forEach(function(track, idx) {
-                  log('info', '  Track', idx + ':', track.label || 'unlabeled', 'enabled:', track.enabled);
-                });
-                
-                const source = captureContext.createMediaStreamSource(el.srcObject);
-                source.connect(merger);
-                el._arborCapturedStream = true;
-                log('info', '✓ Now capturing WebRTC audio (Umi voice)!');
-              }
-            }
-          } catch (e) {
-            if (!el._arborCaptureError) {
-              log('debug', 'Cannot capture stream:', e.message);
-              el._arborCaptureError = true;
-            }
-          }
-        });
-        
-        // Also check for any LiveKit specific elements
-        const lkElements = document.querySelectorAll('[data-lk-source]');
-        lkElements.forEach(function(el) {
-          if (el._arborCapturedStream) return;
-          
-          try {
-            if (el.srcObject) {
-              const source = captureContext.createMediaStreamSource(el.srcObject);
-              source.connect(merger);
-              el._arborCapturedStream = true;
-              log('info', '✓ Captured LiveKit element audio');
-            }
-          } catch (e) {
-            // Ignore
-          }
-        });
-      }
-      
-      // Function to capture audio from media elements
-      function captureMediaElements() {
-        // Try to capture existing WebRTC audio
-        captureExistingWebRTCAudio();
-        
-        const audioElements = document.querySelectorAll('audio, video');
-        let captured = 0;
-        
-        audioElements.forEach(function(el) {
-          if (el._arborCaptured) return; // Already capturing this element
-          
-          try {
-            // For elements with srcObject (WebRTC streams)
-            if (el.srcObject) {
-              const source = captureContext.createMediaStreamSource(el.srcObject);
-              source.connect(merger);
-              el._arborCaptured = true;
-              captured++;
-              log('info', 'Capturing WebRTC stream from:', el.tagName);
-              return;
-            }
-            
-            // For regular media elements
-            const source = captureContext.createMediaElementSource(el);
-            
-            // Connect to both destination (so it still plays) and our capture
-            source.connect(captureContext.destination);
-            source.connect(merger);
-            
-            el._arborCaptured = true;
-            captured++;
-            log('info', 'Capturing audio from:', el.tagName, el.src ? el.src.slice(0, 50) : 'stream');
-          } catch (e) {
-            // Element might already be connected or cross-origin
-            if (!el._arborCaptureError) {
-              log('debug', 'Cannot capture element:', e.message);
-              el._arborCaptureError = true;
-            }
-          }
-        });
-        
-        if (captured > 0) {
-          log('info', 'Captured', captured, 'new audio elements');
-        }
-      }
-      
-      // Initial capture
-      captureMediaElements();
-      
-      // Monitor for new audio elements
-      mediaElementMonitorInterval = setInterval(captureMediaElements, 2000);
-      
-      // Calculate samples per chunk
-      const samplesPerChunk = Math.floor(captureContext.sampleRate * AUDIO_CHUNK_DURATION_MS / 1000);
-      
-      log('info', 'Capture sample rate:', captureContext.sampleRate);
-      
-      // Create AudioWorklet processor
-      const workletCode = [
-        'class PCMCaptureProcessor extends AudioWorkletProcessor {',
-        '  process(inputs, outputs, parameters) {',
-        '    if (inputs[0] && inputs[0][0]) {',
-        '      this.port.postMessage(inputs[0][0]);',
-        '    }',
-        '    return true;',
-        '  }',
-        '}',
-        'registerProcessor("pcm-capture-processor", PCMCaptureProcessor);'
-      ].join('\n');
-      
-      const blob = new Blob([workletCode], { type: 'application/javascript' });
-      const url = URL.createObjectURL(blob);
-      
-      await captureContext.audioWorklet.addModule(url);
-      captureWorklet = new AudioWorkletNode(captureContext, 'pcm-capture-processor');
-      
-      // Handle incoming audio samples
-      captureWorklet.port.onmessage = function(event) {
-        // ECHO PREVENTION:
-        // ALWAYS skip audio during TTS playback to prevent the agent from hearing itself
-        // This is critical because our TTS is played through PulseAudio which feeds back
-        // into the virtual microphone that captures to Umi.
-
-        if (isPlayingTTS || isWaitingForResponse) {
-          // Skip during TTS playback or response cooldown
-          return;
-        }
-
-        const samples = event.data;
-
-        // CONTINUOUS AUDIO STREAM:
-        // Always send audio to Gemini STT, even if it's silence
-        // This prevents VAD from interpreting gaps as "end of utterance"
-        // Gemini will handle silence detection on its end
-
-        // Convert Float32 to Int16
-        for (let i = 0; i < samples.length; i++) {
-          const s = Math.max(-1, Math.min(1, samples[i]));
-          pcmBuffer.push(s < 0 ? s * 0x8000 : s * 0x7FFF);
-        }
-
-        // Check if we have enough samples for a chunk
-        if (pcmBuffer.length >= samplesPerChunk) {
-          const chunk = pcmBuffer.slice(0, samplesPerChunk);
-          pcmBuffer.splice(0, samplesPerChunk);
-          sendAudioToLLM(chunk, captureContext.sampleRate);
-        }
-      };
-      
-      // Connect merger to capture worklet
-      merger.connect(captureWorklet);
-      
-      isCapturing = true;
-      log('info', '✓ Audio capture started (monitoring page elements)');
-      
-    } catch (e) {
-      log('error', 'Failed to start audio capture:', e.message);
-    }
+  function startAudioCapture() {
+    // Audio capture is now handled by PulseAudio parec in Node.js
+    // This function is kept for compatibility but does nothing
+    log('info', '✓ Audio capture handled by PulseAudio (Node.js)');
+    isCapturing = true;
   }
-  
+
   function stopAudioCapture() {
-    if (!isCapturing) return;
-    
+    // Audio capture is handled by Node.js
     isCapturing = false;
-    
-    if (mediaElementMonitorInterval) {
-      clearInterval(mediaElementMonitorInterval);
-      mediaElementMonitorInterval = null;
-    }
-    
-    if (captureWorklet) {
-      captureWorklet.disconnect();
-      captureWorklet = null;
-    }
-    
-    if (captureContext) {
-      captureContext.close();
-      captureContext = null;
-    }
-    
-    if (captureStream) {
-      captureStream.getTracks().forEach(function(t) { t.stop(); });
-      captureStream = null;
-    }
-    
-    pcmBuffer = [];
     log('info', 'Audio capture stopped');
   }
   
@@ -563,6 +445,11 @@
   function playAudioBase64(base64Data, sampleRate) {
     sampleRate = sampleRate || 24000;
     console.log('[arbor] playAudioBase64 called, queue length:', playbackQueue.length, 'isPlaying:', isPlayingTTS);
+
+    // When first audio chunk arrives, save Umi's captured audio (starts the turn)
+    if (playbackQueue.length === 0 && !isPlayingTTS && !window.__currentTurnNum) {
+      saveUmiAudio();
+    }
 
     // Accumulate response audio chunks for saving
     responseAudioChunks.push(base64Data);
@@ -585,22 +472,25 @@
     
     if (playbackQueue.length === 0) {
       isPlayingTTS = false;
-      
-      // Save response audio file when playback completes
-      if (responseAudioChunks.length > 0 && currentQuestionId && window.__arborSaveAudioFile) {
+
+      // Save agent response audio with sequential naming: 001_agent.pcm
+      if (responseAudioChunks.length > 0 && window.__currentTurnNum && window.__arborSaveAudioFile) {
         // Combine all response chunks
         const combinedBase64 = responseAudioChunks.join('');
-        
-        // Save response audio file
-        window.__arborSaveAudioFile(combinedBase64, `response_audio_${currentQuestionId}.pcm`, 24000).catch(e => {
-          log('warn', 'Failed to save response audio:', e.message);
+        const turnNum = window.__currentTurnNum;
+
+        // Save agent's response audio
+        window.__arborSaveAudioFile(combinedBase64, `${turnNum}_agent.pcm`, 24000).catch(e => {
+          log('warn', 'Failed to save agent audio:', e.message);
         });
-        
+
+        log('info', `Saved agent audio: ${turnNum}_agent.pcm`);
+
         // Clear response chunks
         responseAudioChunks = [];
-        currentQuestionId = null;
+        window.__currentTurnNum = null;
       }
-      
+
       startCooldown();
       return;
     }
@@ -670,368 +560,70 @@
   
   // Expose for external calls
   window.__arborPlayTTS = playAudioBase64;
-  
+
   // ============================================================
-  // GEMINI LIVE API - STT (Speech-to-Text) CONNECTION
+  // GEMINI LIVE API - Handled by SDK in Node.js
+  // Audio flows through bridge functions:
+  //   Browser → Node.js: __arborSendAudio()
+  //   Node.js → Browser: __arborPlayTTS()
   // ============================================================
-  
-  function connectSTT() {
-    log('info', 'Connecting STT WebSocket...');
-    
-    // Get API key from config
-    const apiKey = window.__ARBOR_CONFIG && window.__ARBOR_CONFIG.GEMINI_API_KEY 
-      ? window.__ARBOR_CONFIG.GEMINI_API_KEY 
-      : GEMINI_API_KEY;
-    
-    if (!apiKey || apiKey.length < 10 || !apiKey.startsWith('AIza')) {
-      log('warn', 'No valid Gemini API key provided, STT disabled');
+
+  /**
+   * Save Umi's audio when a turn is complete
+   * Called when response playback finishes or when turn completes
+   */
+  function saveUmiAudio() {
+    if (capturedAudioChunks.length === 0 || !window.__arborSaveAudioFile) {
       return;
     }
-    
-    GEMINI_API_KEY = apiKey;
-    
-    const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(apiKey);
-    
-    sttWs = new WebSocket(url);
-    geminiWs = sttWs; // Legacy alias
-    
-    sttWs.onopen = function() {
-      log('info', '[STT] WebSocket connected');
-      
-      // STT setup: TEXT modality + input transcription
-      sttWs.send(JSON.stringify({
-        setup: {
-          model: 'models/gemini-2.0-flash-exp',
-          generation_config: {
-            response_modalities: ['TEXT']
-          },
-          input_audio_transcription: {}
-        }
-      }));
-    };
-    
-    sttWs.onmessage = async function(event) {
-      try {
-        const txt = typeof event.data === 'string' ? event.data : await event.data.text();
-        const data = JSON.parse(txt);
-        
-        if (data.setupComplete) {
-          sttReady = true;
-          geminiReady = true;
-          log('info', '[STT] ✓ Ready to listen');
-          return;
-        }
-        
-        if (data.serverContent) {
-          handleSTTResponse(data.serverContent);
-        }
-      } catch (e) {
-        log('error', '[STT] Parse error:', e.message);
-      }
-    };
-    
-    sttWs.onerror = function(err) {
-      log('error', '[STT] WebSocket error:', err.message || err);
-    };
-    
-    sttWs.onclose = function(ev) {
-      sttReady = false;
-      geminiReady = false;
-      log('info', '[STT] WebSocket closed:', ev.code);
-      setTimeout(connectSTT, 5000);
-    };
-  }
-  
-  // ============================================================
-  // GEMINI LIVE API - TTS (Text-to-Speech) CONNECTION
-  // ============================================================
-  
-  function connectTTS() {
-    log('info', 'Connecting TTS WebSocket...');
-    
-    const apiKey = window.__ARBOR_CONFIG && window.__ARBOR_CONFIG.GEMINI_API_KEY 
-      ? window.__ARBOR_CONFIG.GEMINI_API_KEY 
-      : GEMINI_API_KEY;
-    
-    if (!apiKey || apiKey.length < 10) {
-      log('warn', 'No valid Gemini API key for TTS');
-      return;
+
+    // Increment turn counter
+    turnCounter++;
+    const turnNum = String(turnCounter).padStart(3, '0');  // 001, 002, 003...
+
+    // Combine all captured chunks
+    const totalLength = capturedAudioChunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const combined = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of capturedAudioChunks) {
+      combined.set(chunk, offset);
+      offset += chunk.length;
     }
-    
-    const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(apiKey);
-    
-    ttsWs = new WebSocket(url);
-    
-    ttsWs.onopen = function() {
-      log('info', '[TTS] WebSocket connected');
-      
-      // TTS setup: AUDIO modality with voice config
-      // Note: Gemini TTS endpoint doesn't support TEXT + AUDIO modalities together (closes with error 1007)
-      // We only get audio responses, no text
-      ttsWs.send(JSON.stringify({
-        setup: {
-          model: 'models/gemini-2.0-flash-exp',
-          generation_config: {
-            response_modalities: ['AUDIO'],
-            speech_config: {
-              voice_config: {
-                prebuilt_voice_config: {
-                  voice_name: 'Puck'
-                }
-              }
-            }
-          }
-        }
-      }));
-    };
-    
-    ttsWs.onmessage = async function(event) {
-      try {
-        const txt = typeof event.data === 'string' ? event.data : await event.data.text();
-        const data = JSON.parse(txt);
-        
-        if (data.setupComplete) {
-          ttsReady = true;
-          log('info', '[TTS] ✓ Ready to speak');
-          return;
-        }
-        
-        // Handle audio response
-        if (data.serverContent && data.serverContent.modelTurn) {
-          const parts = data.serverContent.modelTurn.parts || [];
 
-          // Extract text response if available
-          let responseText = '';
-          for (let i = 0; i < parts.length; i++) {
-            const part = parts[i];
-            if (part.text) {
-              responseText += part.text;
-            }
-          }
-
-          // Log LLM text response
-          if (responseText && window.__arborConversationLog) {
-            window.__arborConversationLog('llm', 'Generated response', responseText).catch(() => {});
-          }
-
-          // Process audio parts
-          for (let i = 0; i < parts.length; i++) {
-            const part = parts[i];
-            if (part.inlineData && part.inlineData.mimeType && part.inlineData.mimeType.startsWith('audio/')) {
-              log('info', '[TTS] Playing audio response...');
-
-              // Log TTS event with text if available
-              if (window.__arborConversationLog) {
-                const logDetail = responseText ? responseText.slice(0, 100) : 'Audio response';
-                window.__arborConversationLog('tts', 'Playing audio response', logDetail).catch(() => {});
-              }
-
-              playAudioBase64(part.inlineData.data);
-            }
-          }
-        }
-        
-        // Turn complete
-        if (data.serverContent && data.serverContent.turnComplete) {
-          log('info', '[TTS] Response complete');
-          isPlayingTTS = false;
-          isWaitingForResponse = false;
-        }
-      } catch (e) {
-        log('error', '[TTS] Parse error:', e.message);
-      }
-    };
-    
-    ttsWs.onerror = function(err) {
-      log('error', '[TTS] WebSocket error:', err.message || err);
-    };
-    
-    ttsWs.onclose = function(ev) {
-      ttsReady = false;
-      log('info', '[TTS] WebSocket closed:', ev.code);
-      setTimeout(connectTTS, 5000);
-    };
-  }
-  
-  // Legacy alias for compatibility
-  function connectGemini() {
-    log('info', 'Starting Gemini connections (STT + TTS)...');
-    log('info', 'API key first 10 chars:', GEMINI_API_KEY ? GEMINI_API_KEY.substring(0, 10) : 'checking...');
-    connectSTT();
-    connectTTS();
-  }
-  
-  function handleSTTResponse(serverContent) {
-    // Input transcription (interviewer's speech)
-    if (serverContent.inputTranscription) {
-      const text = serverContent.inputTranscription.text || serverContent.inputTranscription.transcript || '';
-      
-      if (text) {
-        log('info', '📝 Interviewer:', text);
-
-        // Log to conversation logger
-        if (window.__arborConversationLog) {
-          window.__arborConversationLog('stt', 'Transcript received', text).catch(e => {});
-        }
-
-        // Always update transcription time and buffer - keep listening even while responding
-        // STT fragments already include proper spacing, so concatenate directly
-        transcriptBuffer += text;
-        lastTranscriptionTime = Date.now();
-        
-        // Cancel "no audio heard" timer since we just heard something
-        if (noAudioTimer) {
-          clearTimeout(noAudioTimer);
-          noAudioTimer = null;
-          log('debug', 'Cancelled "no audio heard" timer - received transcription');
-        }
-        
-        // Reset repeat flag when we hear something (Umi responded!)
-        if (hasAskedToRepeat) {
-          hasAskedToRepeat = false;
-          log('debug', 'Reset repeat flag - received transcription after asking to repeat');
-        }
-        
-        // Only process and respond if we're not currently playing TTS or waiting for response
-        // But keep building the buffer so we don't miss anything
-        if (!isPlayingTTS && !isWaitingForResponse) {
-          // Reset response timer
-          if (responseTimer) clearTimeout(responseTimer);
-          
-        // Wait for silence before responding
-        responseTimer = setTimeout(function() {
-          const question = transcriptBuffer.trim();
-          if (question.length > 0) {
-            log('info', '⏱️ Processing question...');
-
-            // Log complete question received
-            if (window.__arborConversationLog) {
-              window.__arborConversationLog('umi', question, true).catch(e => {});
-              window.__arborConversationLog('bot', 'Question complete, preparing response').catch(e => {});
-            }
-
-            // Save captured audio file before processing
-            if (capturedAudioChunks.length > 0 && window.__arborSaveAudioFile) {
-              const questionId = Date.now();
-              currentQuestionId = questionId;
-              
-              // Combine all captured chunks
-              const totalLength = capturedAudioChunks.reduce((sum, chunk) => sum + chunk.length, 0);
-              const combined = new Uint8Array(totalLength);
-              let offset = 0;
-              for (const chunk of capturedAudioChunks) {
-                combined.set(chunk, offset);
-                offset += chunk.length;
-              }
-              
-              // Convert to base64
-              let binary = '';
-              const chunkSize = 8192;
-              for (let i = 0; i < combined.length; i += chunkSize) {
-                const chunk = combined.subarray(i, Math.min(i + chunkSize, combined.length));
-                binary += String.fromCharCode.apply(null, chunk);
-              }
-              const base64 = btoa(binary);
-              
-              // Get sample rate from capture context or default
-              const sampleRate = (captureContext && captureContext.sampleRate) ? captureContext.sampleRate : 48000;
-              
-              // Save captured audio file
-              window.__arborSaveAudioFile(base64, `captured_audio_${questionId}.pcm`, sampleRate).catch(e => {
-                log('warn', 'Failed to save captured audio:', e.message);
-              });
-              
-              // Save converted audio (same as captured for now)
-              window.__arborSaveAudioFile(base64, `converted_audio_${questionId}.pcm`, sampleRate).catch(e => {
-                log('warn', 'Failed to save converted audio:', e.message);
-              });
-              
-              // Clear captured chunks
-              capturedAudioChunks = [];
-            }
-            
-            // Check if this is the same question as before
-            if (isSameQuestion(question, lastQuestion)) {
-              log('info', '🔄 Same question detected, asking to repeat...');
-              askToRepeatQuestion();
-            } else {
-              // New question - store it and generate response
-              lastQuestion = question;
-              generateResponse(question);
-            }
-            
-            transcriptBuffer = '';
-          }
-        }, RESPONSE_DELAY_MS);
-        }
-      }
+    // Convert to base64
+    let binary = '';
+    const chunkSize = 8192;
+    for (let i = 0; i < combined.length; i += chunkSize) {
+      const chunk = combined.subarray(i, Math.min(i + chunkSize, combined.length));
+      binary += String.fromCharCode.apply(null, chunk);
     }
+    const base64 = btoa(binary);
+
+    // Get sample rate from capture context or default
+    const sampleRate = (captureContext && captureContext.sampleRate) ? captureContext.sampleRate : 48000;
+
+    // Save Umi's question audio with sequential naming: 001_umi.pcm
+    window.__arborSaveAudioFile(base64, `${turnNum}_umi.pcm`, sampleRate).catch(function(e) {
+      log('warn', 'Failed to save Umi audio:', e.message);
+    });
+
+    log('info', `Saved Umi audio: ${turnNum}_umi.pcm`);
+
+    // Clear captured chunks and store turn number for agent response
+    capturedAudioChunks = [];
+    window.__currentTurnNum = turnNum;
   }
-  
-  // Legacy handler for backwards compatibility
-  function handleGeminiResponse(serverContent) {
-    handleSTTResponse(serverContent);
-    
-    // Audio response (TTS) - handled by TTS WebSocket now
-    if (serverContent.modelTurn) {
-      const parts = serverContent.modelTurn.parts || [];
-      
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        
-        if (part.inlineData && part.inlineData.mimeType && part.inlineData.mimeType.startsWith('audio/')) {
-          playAudioBase64(part.inlineData.data, 24000);
-        }
-        
-        if (part.text) {
-          log('info', '💬 Response:', part.text.slice(0, 100));
-        }
-      }
-    }
-  }
-  
-  function sendAudioToLLM(pcmData, sampleRate) {
-    if (!geminiWs || geminiWs.readyState !== WebSocket.OPEN || !geminiReady) {
-      return;
-    }
-    
-    try {
-      // Convert to Int16Array
-      const pcm16 = new Int16Array(pcmData);
-      const bytes = new Uint8Array(pcm16.buffer);
-      
-      // Accumulate captured audio chunks for saving
-      capturedAudioChunks.push(bytes);
-      
-      // Convert to base64
-      let binary = '';
-      const chunkSize = 8192;
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
-        binary += String.fromCharCode.apply(null, chunk);
-      }
-      const base64 = btoa(binary);
-      
-      // Send to Gemini
-      geminiWs.send(JSON.stringify({
-        realtimeInput: {
-          mediaChunks: [{
-            mimeType: 'audio/pcm;rate=' + sampleRate,
-            data: base64
-          }]
-        }
-      }));
-      
-    } catch (e) {
-      log('error', 'Send audio error:', e.message);
-    }
-  }
-  
+
+  // Expose saveUmiAudio for external calls (can be triggered from Node.js)
+  window.__arborSaveUmiAudio = saveUmiAudio;
+
+  // NOTE: sendAudioToLLM is no longer needed - audio capture is handled by PulseAudio parec in Node.js
+  // The parec process captures from virtual_speaker.monitor and sends directly to Gemini SDK
+
   function generateResponse(question) {
     if (isWaitingForResponse) return;
 
     isWaitingForResponse = true;
-    // Note: Don't set isPlayingTTS here - let playAudioBase64 set it when audio arrives
 
     log('info', '🤔 Generating response for:', question.slice(0, 80));
 
@@ -1040,41 +632,15 @@
       window.__arborConversationLog('llm', 'Generating response', question).catch(() => {});
     }
 
-    // Use TTS WebSocket to generate audio response
-    if (ttsWs && ttsWs.readyState === WebSocket.OPEN && ttsReady) {
-      log('info', '💬 Sending to TTS...');
-      ttsWs.send(JSON.stringify({
-        clientContent: {
-          turns: [{
-            role: 'user',
-            parts: [{
-              text: 'You are being interviewed for a job. Respond naturally and concisely (1-2 sentences max) to this question: ' + question
-            }]
-          }],
-          turnComplete: true
-        }
-      }));
-    } else {
-      log('warn', 'TTS not ready, falling back to STT WebSocket');
-      // Fallback to STT WebSocket (will return text, not audio)
-      if (geminiWs && geminiWs.readyState === WebSocket.OPEN && geminiReady) {
-        geminiWs.send(JSON.stringify({
-          clientContent: {
-            turns: [{
-              role: 'user',
-              parts: [{
-                text: 'You are being interviewed. Respond naturally and concisely (1-2 sentences max) to this question: ' + question
-              }]
-            }],
-            turnComplete: true
-          }
-        }));
-      } else {
-        log('error', 'Neither TTS nor STT WebSocket available');
-        isWaitingForResponse = false;
-        isPlayingTTS = false;
-      }
-    }
+    // SDK-based approach: Audio has already been sent via __arborSendAudio
+    // Gemini Live API processes audio natively and will return audio response
+    // which comes back through the onAudioReceived callback in Node.js
+    // and gets played via __arborPlayTTS
+
+    log('info', '[GeminiLive] Audio sent to SDK, waiting for response...');
+
+    // Response will come through the audio callback from SDK
+    // No need to send text - already processed audio natively
   }
   
   function startCooldown() {
@@ -1138,19 +704,16 @@
         if (window.__arborConversationLog) {
           window.__arborConversationLog('bot', 'Ready for next question').catch(() => {});
         }
-      }
 
-      // DISABLED: "No audio heard" check causes issues when Umi is still speaking after cooldown
-      // The timer fires even when we're receiving transcriptions because audio worklet
-      // was skipping during TTS playback
-      //
-      // lastTranscriptionTime = Date.now();
-      // startNoAudioCheck();
+        // Start monitoring for Umi's response - if no audio in 10 seconds, prompt Umi
+        lastTranscriptionTime = Date.now();
+        startNoAudioCheck();
+      }
     }, COOLDOWN_MS);
   }
   
   /**
-   * Start monitoring if agent doesn't hear anything after 15 seconds
+   * Start monitoring if agent doesn't hear anything after 10 seconds
    * If no transcription is received, ask Umi to repeat
    */
   function startNoAudioCheck() {
@@ -1159,27 +722,27 @@
       log('debug', 'Skipping no-audio check - already asked to repeat');
       return;
     }
-    
+
     // Clear any existing timer
     if (noAudioTimer) {
       clearTimeout(noAudioTimer);
     }
-    
-    // Set timer for 15 seconds
+
+    // Set timer for 10 seconds
     noAudioTimer = setTimeout(function() {
       // Check if we've heard anything since the check started
       const timeSinceLastTranscription = Date.now() - (lastTranscriptionTime || 0);
-      
-      // If no transcription in the last 15 seconds, ask Umi to repeat
+
+      // If no transcription in the last 10 seconds, ask Umi to repeat
       // Only ask once per conversation turn (hasAskedToRepeat flag prevents loop)
-      if (timeSinceLastTranscription >= 15000 && !isPlayingTTS && !isWaitingForResponse && !hasAskedToRepeat) {
-        log('info', '🔇 No audio heard for 15 seconds, asking Umi to repeat...');
+      if (timeSinceLastTranscription >= 10000 && !isPlayingTTS && !isWaitingForResponse && !hasAskedToRepeat) {
+        log('info', '🔇 No audio heard for 10 seconds, asking Umi to repeat...');
         askUmiToRepeat();
       }
-      
+
       // Reset timer for next check
       noAudioTimer = null;
-    }, 15000);
+    }, 10000);
   }
   
   /**
@@ -1227,82 +790,69 @@
   
   /**
    * Ask Umi to repeat the question (when question hasn't changed)
+   * Uses SDK bridge to send text for TTS
    */
   function askToRepeatQuestion() {
-    if (!ttsWs || ttsWs.readyState !== WebSocket.OPEN || !ttsReady) {
-      log('warn', 'TTS not ready, cannot ask to repeat');
+    if (!window.__arborSendText) {
+      log('warn', 'Text bridge not available, cannot ask to repeat');
       return;
     }
-    
+
     if (isPlayingTTS || isWaitingForResponse) {
       log('debug', 'Skipping repeat request - already speaking or waiting');
       return;
     }
-    
+
     const repeatMessage = "Can you repeat the question please?";
-    
+
     log('info', '🔄 Asking to repeat question:', repeatMessage);
-    
+
     isWaitingForResponse = true;
-    
-    // Use TTS WebSocket to speak the request
-    ttsWs.send(JSON.stringify({
-      clientContent: {
-        turns: [{
-          role: 'user',
-          parts: [{
-            text: repeatMessage
-          }]
-        }],
-        turnComplete: true
-      }
-    }));
+
+    // Send text to SDK for TTS response
+    window.__arborSendText(repeatMessage).catch(function(e) {
+      log('error', 'Failed to send repeat request:', e.message);
+      isWaitingForResponse = false;
+    });
   }
-  
+
   /**
    * Ask Umi to repeat (when no audio heard for 15 seconds)
+   * Uses SDK bridge to send text for TTS
    */
   function askUmiToRepeat() {
-    if (!ttsWs || ttsWs.readyState !== WebSocket.OPEN || !ttsReady) {
-      log('warn', 'TTS not ready, cannot ask Umi to repeat');
+    if (!window.__arborSendText) {
+      log('warn', 'Text bridge not available, cannot ask Umi to repeat');
       return;
     }
-    
+
     // Don't ask if we're already playing TTS or waiting for response
     if (isPlayingTTS || isWaitingForResponse) {
       log('debug', 'Skipping repeat request - already speaking or waiting');
       return;
     }
-    
+
     // Prevent asking multiple times (flag will be reset after cooldown)
     if (hasAskedToRepeat) {
       log('debug', 'Already asked to repeat, skipping...');
       return;
     }
-    
-    const repeatMessage = "Hey Umi, can you come again please? I didn't catch that.";
-    
+
+    const repeatMessage = "Hey Umi, could you please ask the question again?";
+
     log('info', '🎤 Asking Umi to repeat:', repeatMessage);
-    
+
     // Mark that we've asked to repeat (prevents loop)
     hasAskedToRepeat = true;
-    
-    // Use TTS WebSocket to speak the request
-    ttsWs.send(JSON.stringify({
-      clientContent: {
-        turns: [{
-          role: 'user',
-          parts: [{
-            text: repeatMessage
-          }]
-        }],
-        turnComplete: true
-      }
-    }));
-    
+
+    // Send text to SDK for TTS response
+    window.__arborSendText(repeatMessage).catch(function(e) {
+      log('error', 'Failed to send repeat request:', e.message);
+    });
+
     // Mark that we're waiting for response (so we don't ask again immediately)
     isWaitingForResponse = true;
-    
+
     // After asking, wait longer before checking again (30 seconds)
     // This gives Umi time to respond without triggering another loop
     setTimeout(function() {
@@ -1314,25 +864,149 @@
   }
   
   // ============================================================
+  // WEBRTC AUDIO ROUTING - Force remote tracks to play through speaker
+  // ============================================================
+
+  function setupWebRTCAudioRouting() {
+    log('info', '[WebRTC] Setting up audio routing to capture remote tracks...');
+
+    // Create audio context for routing remote tracks
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const destination = audioContext.destination;
+
+    // Intercept RTCPeerConnection to capture remote audio tracks
+    const originalRTCPeerConnection = window.RTCPeerConnection;
+
+    window.RTCPeerConnection = function(config) {
+      const pc = new originalRTCPeerConnection(config);
+
+      // Listen for remote tracks
+      pc.addEventListener('track', function(event) {
+        log('info', '[WebRTC] Remote track received:', event.track.kind, 'id:', event.track.id);
+
+        if (event.track.kind === 'audio') {
+          log('info', '[WebRTC] Routing remote AUDIO track to speaker...');
+
+          // Create MediaStream from the track
+          const remoteStream = new MediaStream([event.track]);
+
+          // Method 1: Create hidden audio element and play (for user to hear if needed)
+          const audioElement = document.createElement('audio');
+          audioElement.srcObject = remoteStream;
+          audioElement.autoplay = true;
+          audioElement.volume = 1.0;
+          audioElement.style.display = 'none';
+          document.body.appendChild(audioElement);
+
+          // Play the audio
+          audioElement.play().then(function() {
+            log('info', '[WebRTC] ✓ Remote audio playing through speaker (audio element)');
+          }).catch(function(err) {
+            log('error', '[WebRTC] Failed to play audio element:', err.message);
+          });
+
+          // Method 2: Route through Web Audio API AND create a ScriptProcessor to capture
+          try {
+            const source = audioContext.createMediaStreamSource(remoteStream);
+            const gainNode = audioContext.createGain();
+            gainNode.gain.value = 1.0;
+
+            // Create script processor to capture raw audio data
+            const bufferSize = 16384;  // Large buffer for efficient processing
+            const processor = audioContext.createScriptProcessor(bufferSize, 1, 1);
+
+            let audioChunkBuffer = [];
+            const SEND_INTERVAL_MS = 500;  // Send every 500ms
+            const TARGET_SAMPLE_RATE = 16000;  // Must match Gemini's expected rate
+            const SAMPLES_PER_SEND = (TARGET_SAMPLE_RATE * SEND_INTERVAL_MS) / 1000;
+
+            processor.onaudioprocess = function(e) {
+              const inputData = e.inputBuffer.getChannelData(0);
+
+              // Resample from audioContext.sampleRate to 16kHz
+              const sourceSampleRate = audioContext.sampleRate;
+              const ratio = sourceSampleRate / TARGET_SAMPLE_RATE;
+
+              // Simple linear interpolation resampling
+              for (let i = 0; i < inputData.length; i += ratio) {
+                const index = Math.floor(i);
+                if (index < inputData.length) {
+                  audioChunkBuffer.push(inputData[index]);
+                }
+              }
+
+              // Send to Node.js when we have enough samples (at 16kHz rate)
+              while (audioChunkBuffer.length >= SAMPLES_PER_SEND) {
+                const chunk = audioChunkBuffer.splice(0, SAMPLES_PER_SEND);
+
+                // Convert Float32 to Int16 PCM
+                const pcm16 = new Int16Array(chunk.length);
+                for (let j = 0; j < chunk.length; j++) {
+                  const s = Math.max(-1, Math.min(1, chunk[j]));
+                  pcm16[j] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+
+                // Convert to base64
+                const bytes = new Uint8Array(pcm16.buffer);
+                let binary = '';
+                for (let k = 0; k < bytes.length; k++) {
+                  binary += String.fromCharCode(bytes[k]);
+                }
+                const base64 = btoa(binary);
+
+                // Send to Node.js (which will forward to Gemini) - use TARGET_SAMPLE_RATE not audioContext.sampleRate!
+                if (window.__arborCaptureRemoteAudio) {
+                  window.__arborCaptureRemoteAudio(base64, TARGET_SAMPLE_RATE);
+                }
+              }
+            };
+
+            // Connect: source -> gain -> processor -> destination
+            source.connect(gainNode);
+            gainNode.connect(processor);
+            processor.connect(destination);
+
+            log('info', '[WebRTC] ✓ Remote audio routed through Web Audio API with capture');
+          } catch (err) {
+            log('warn', '[WebRTC] Could not route through Web Audio API:', err.message);
+          }
+        }
+      });
+
+      return pc;
+    };
+
+    // Copy static properties
+    Object.setPrototypeOf(window.RTCPeerConnection, originalRTCPeerConnection);
+    window.RTCPeerConnection.prototype = originalRTCPeerConnection.prototype;
+
+    log('info', '[WebRTC] ✓ Audio routing interceptor installed');
+  }
+
+  // ============================================================
   // INITIALIZATION
   // ============================================================
-  
+
   function init() {
     if (isInitialized) return;
     isInitialized = true;
-    
+
     log('info', '=== Interview Bot Automation ===');
-    
+
+    // Set up WebRTC audio routing FIRST (before LiveKit connects)
+    setupWebRTCAudioRouting();
+
     // Start auto-click automation
     setInterval(runAutoClick, AUTO_CLICK_INTERVAL_MS);
     log('info', 'Auto-click automation started');
-    
+
     // Start audio capture after a delay
     setTimeout(function() {
       startAudioCapture();
-      connectGemini();
+      // connectGemini();  // DISABLED - Using SDK in Node.js instead
+      log('info', '[GeminiLive] Using SDK-based Live API (audio bridge ready)');
     }, 5000);
-    
+
     log('info', '✓ Automation initialized');
   }
   

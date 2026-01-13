@@ -5,6 +5,8 @@ FROM --platform=linux/amd64 node:22-bookworm
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
+    # FFmpeg for audio conversion
+    ffmpeg \
     # PulseAudio for virtual audio
     pulseaudio \
     pulseaudio-utils \

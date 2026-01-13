@@ -1,14 +1,186 @@
 /**
  * Page Controller - Manages browser page interactions
- * 
+ *
  * Handles:
  * - Navigation to interview URL
  * - Audio device setup
  * - Script injection for automation
+ * - Gemini Live API session management
  */
 
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
+const GeminiLiveSession = require('../llm/gemini-live-session');
+
+// PulseAudio capture state
+let parecProcess = null;
+let isCapturingAudio = false;
+let isPlayingResponse = false;  // Flag to pause capture during Gemini response playback (echo prevention)
+
+// Audio capture configuration
+const CAPTURE_SAMPLE_RATE = 16000;  // Sample rate for Gemini (16kHz)
+const CHUNK_DURATION_MS = 500;      // Send audio every 500ms
+const CHUNK_SIZE = (CAPTURE_SAMPLE_RATE * 2 * CHUNK_DURATION_MS) / 1000;  // bytes per chunk (16-bit = 2 bytes)
+
+// Voice Activity Detection (VAD) configuration
+const VAD_SILENCE_THRESHOLD = 500;  // RMS threshold for silence (lower = more sensitive)
+const VAD_SILENCE_DURATION_MS = 1500;  // How long silence before considering speech ended (1.5 seconds)
+let lastSpeechTime = null;
+let isSpeaking = false;
+let silenceTimer = null;
+
+/**
+ * Start PulseAudio capture from virtual_speaker.monitor
+ * This captures whatever plays through the speaker (Umi's voice from WebRTC)
+ *
+ * @param {GeminiLiveSession} geminiSession - The Gemini session to send audio to
+ * @param {object} logger - Logger instance
+ * @param {object} options - Additional options
+ */
+function startPulseAudioCapture(geminiSession, logger, options = {}) {
+  if (isCapturingAudio) {
+    logger.warn('[PulseCapture] Already capturing audio');
+    return;
+  }
+
+  logger.info('[PulseCapture] Starting PulseAudio capture from virtual_speaker.monitor...');
+
+  // Use parec to capture from the monitor source (whatever plays through speaker)
+  parecProcess = spawn('parec', [
+    '--device=virtual_speaker.monitor',  // Capture from speaker output
+    '--format=s16le',                     // 16-bit signed little-endian
+    '--channels=1',                       // Mono
+    `--rate=${CAPTURE_SAMPLE_RATE}`,      // 16kHz for Gemini
+    '--latency-msec=100',                 // Low latency
+  ], {
+    env: {
+      ...process.env,
+      PULSE_SERVER: process.env.PULSE_SERVER || 'unix:/run/pulse/native',
+    }
+  });
+
+  let audioBuffer = Buffer.alloc(0);
+  let chunkCount = 0;
+
+  parecProcess.stdout.on('data', (data) => {
+    // Skip audio while Gemini response is playing (echo prevention)
+    if (isPlayingResponse) {
+      return;
+    }
+
+    // Accumulate audio data
+    audioBuffer = Buffer.concat([audioBuffer, data]);
+
+    // Send chunks to Gemini when we have enough data
+    while (audioBuffer.length >= CHUNK_SIZE) {
+      const chunk = audioBuffer.slice(0, CHUNK_SIZE);
+      audioBuffer = audioBuffer.slice(CHUNK_SIZE);
+
+      // Perform Voice Activity Detection (VAD) - calculate RMS energy
+      const samples = new Int16Array(chunk.buffer, chunk.byteOffset, chunk.length / 2);
+      let sumSquares = 0;
+      for (let i = 0; i < samples.length; i++) {
+        sumSquares += samples[i] * samples[i];
+      }
+      const rms = Math.sqrt(sumSquares / samples.length);
+      const isSilent = rms < VAD_SILENCE_THRESHOLD;
+
+      // Debug: Log RMS values periodically
+      if (chunkCount % 40 === 0) {
+        logger.info(`[VAD] RMS energy: ${rms.toFixed(2)} (threshold: ${VAD_SILENCE_THRESHOLD}, silent: ${isSilent})`);
+      }
+
+      if (!isSilent) {
+        // Speech detected
+        if (!isSpeaking) {
+          logger.info('[VAD] Speech started');
+          isSpeaking = true;
+        }
+        lastSpeechTime = Date.now();
+
+        // Clear any existing silence timer
+        if (silenceTimer) {
+          clearTimeout(silenceTimer);
+          silenceTimer = null;
+        }
+      } else if (isSpeaking && lastSpeechTime) {
+        // Currently speaking but this chunk is silent
+        // Start/reset timer to detect end of speech
+        if (silenceTimer) {
+          clearTimeout(silenceTimer);
+        }
+
+        silenceTimer = setTimeout(() => {
+          const silenceDuration = Date.now() - lastSpeechTime;
+          if (silenceDuration >= VAD_SILENCE_DURATION_MS) {
+            logger.info('[VAD] Speech ended - triggering Gemini response');
+            isSpeaking = false;
+            lastSpeechTime = null;
+
+            // Signal turn completion to Gemini
+            if (geminiSession && geminiSession.ready()) {
+              geminiSession.sendRealtimeInputComplete();
+            }
+          }
+        }, VAD_SILENCE_DURATION_MS);
+      }
+
+      // Convert to base64 and send to Gemini
+      const base64Audio = chunk.toString('base64');
+
+      if (geminiSession && geminiSession.ready()) {
+        geminiSession.sendAudio(base64Audio, CAPTURE_SAMPLE_RATE);
+        chunkCount++;
+
+        if (chunkCount % 20 === 0) {  // Log every 10 seconds
+          logger.info(`[PulseCapture] Sent ${chunkCount} audio chunks to Gemini`);
+        }
+      } else {
+        if (chunkCount === 0) {
+          logger.warn('[PulseCapture] Gemini session not ready - cannot send audio (session:', !!geminiSession, 'ready:', geminiSession ? geminiSession.ready() : 'N/A', ')');
+        }
+      }
+    }
+  });
+
+  parecProcess.stderr.on('data', (data) => {
+    logger.warn('[PulseCapture] parec stderr:', data.toString());
+  });
+
+  parecProcess.on('error', (err) => {
+    logger.error('[PulseCapture] parec error:', err.message);
+    isCapturingAudio = false;
+  });
+
+  parecProcess.on('close', (code) => {
+    logger.info(`[PulseCapture] parec exited with code ${code}`);
+    isCapturingAudio = false;
+  });
+
+  isCapturingAudio = true;
+  logger.info('[PulseCapture] ✓ Audio capture started');
+}
+
+/**
+ * Stop PulseAudio capture
+ */
+function stopPulseAudioCapture() {
+  if (parecProcess) {
+    parecProcess.kill();
+    parecProcess = null;
+    isCapturingAudio = false;
+    console.log('[PulseCapture] Audio capture stopped');
+  }
+}
+
+/**
+ * Set response playing state (for echo prevention)
+ * @param {boolean} playing - Whether Gemini response audio is currently playing
+ */
+function setResponsePlaying(playing) {
+  isPlayingResponse = playing;
+}
 
 /**
  * Navigate to the interview URL
@@ -114,34 +286,324 @@ async function injectAutomation(page, options = {}) {
     logFn('[page]', ...args);
   });
   
-  // Set up audio data handler
+  // Initialize Gemini Live API session using SDK
+  let geminiSession = null;
+
+  if (geminiApiKey) {
+    logger.info('[GeminiLive] Initializing Live API session with SDK...');
+
+    geminiSession = new GeminiLiveSession({
+      apiKey: geminiApiKey,
+      logger: logger,
+      onAudioReceived: async (audioData, sampleRate) => {
+        // Forward audio response to browser for playback
+        logger.info(`[GeminiLive] onAudioReceived triggered - audio length: ${audioData.length}, rate: ${sampleRate}`);
+
+        // Accumulate agent's audio for recording
+        currentTurnAgentAudio.push(audioData);
+
+        // Set flag to prevent echo (stop capturing while playing response)
+        isPlayingResponse = true;
+        logger.info('[GeminiLive] Echo prevention enabled - pausing audio capture');
+
+        try {
+          logger.info('[GeminiLive] Forwarding audio to browser for playback...');
+          await page.evaluate(async (audio, rate) => {
+            if (window.__arborPlayTTS) {
+              console.log('[arbor] __arborPlayTTS called with audio length:', audio.length, 'rate:', rate);
+              await window.__arborPlayTTS(audio, rate);
+            } else {
+              console.error('[arbor] __arborPlayTTS not available!');
+            }
+          }, audioData, sampleRate);
+          logger.info('[GeminiLive] Audio playback completed');
+        } catch (error) {
+          logger.error('[GeminiLive] Error playing audio:', error.message);
+        } finally {
+          // Re-enable capture after playback (with small delay for safety)
+          setTimeout(async () => {
+            isPlayingResponse = false;
+            logger.info('[GeminiLive] Echo prevention disabled - resuming audio capture');
+
+            // Save agent's audio for this turn (after all chunks have been played)
+            if (currentTurnAgentAudio.length > 0 && turnNumber > 0) {
+              const combinedAgentAudio = currentTurnAgentAudio.join('');
+              const turnNumPadded = String(turnNumber).padStart(3, '0');
+              await saveAudioFile(combinedAgentAudio, `${turnNumPadded}_agent.pcm`, sampleRate);
+              logger.info(`[Recording] Saved ${turnNumPadded}_agent.pcm`);
+
+              // Clear agent audio buffer for next turn
+              currentTurnAgentAudio = [];
+            }
+          }, 500);
+        }
+      },
+      onTranscriptReceived: async (text) => {
+        // Log transcript if available
+        logger.debug('[GeminiLive] Transcript:', text.substring(0, 100));
+
+        if (options.conversationLogger) {
+          await options.conversationLogger.logLLM('Generated response', text);
+        }
+      },
+      onError: (error) => {
+        logger.error('[GeminiLive] Session error:', error.message);
+      }
+    });
+
+    // Connect to Live API
+    await geminiSession.connect();
+    logger.info(`[GeminiLive] ✓ Connected using model: ${geminiSession.getModel()}`);
+    logger.info(`[GeminiLive] Session state after connect: isReady=${geminiSession.isReady}, isConnected=${geminiSession.isConnected}`);
+
+    // NOTE: PulseAudio capture disabled - we're now using direct WebRTC capture which is more reliable
+    // PulseAudio capture was sending silence continuously which interfered with turn detection
+    // startPulseAudioCapture(geminiSession, logger, options);
+    logger.info('[Audio] Using direct WebRTC capture only (PulseAudio capture disabled)');
+  }
+
+  // Log session state right before exposing functions
+  logger.info(`[GeminiLive] About to expose functions. Session state: exists=${!!geminiSession}, ready=${geminiSession ? geminiSession.ready() : 'N/A'}`);
+  if (geminiSession) {
+    logger.info(`[GeminiLive] Session flags: isReady=${geminiSession.isReady}, isConnected=${geminiSession.isConnected}`);
+  }
+
+  // Set up audio data handler - bridge from browser to Gemini Live API
   await page.exposeFunction('__arborSendAudio', async (base64Audio, sampleRate) => {
-    // This will be called by the page when it captures audio
-    if (options.conversation) {
-      await options.conversation.sendAudio(base64Audio, sampleRate);
+    // Send audio to Gemini Live API via SDK
+    if (geminiSession && geminiSession.ready()) {
+      await geminiSession.sendAudio(base64Audio, sampleRate);
+    } else {
+      logger.warn('[GeminiLive] Session not ready, cannot send audio');
+    }
+  });
+
+  // Set up remote audio capture - capture Umi's voice directly from WebRTC
+  let remoteAudioChunkCount = 0;
+  let lastRemoteSpeechTime = null;
+  let isRemoteSpeaking = false;
+  let remoteSilenceTimer = null;
+  const REMOTE_VAD_THRESHOLD = 500;
+  const REMOTE_SILENCE_DURATION = 1500;
+
+  // Recording state for conversation turns
+  let turnNumber = 0;
+  let currentTurnUmiAudio = [];  // Accumulate Umi's audio for current turn
+  let currentTurnAgentAudio = [];  // Accumulate agent's audio for current turn
+
+  // Helper function to save audio files
+  const saveAudioFile = async (base64Audio, filename, sampleRate) => {
+    const fs = require('fs');
+    const pathMod = require('path');
+    const { spawn } = require('child_process');
+
+    try {
+      // Create recordings directory
+      const recordingsDir = pathMod.join(__dirname, '..', '..', 'recordings');
+      const mp3Dir = pathMod.join(recordingsDir, 'mp3');
+      if (!fs.existsSync(recordingsDir)) {
+        fs.mkdirSync(recordingsDir, { recursive: true });
+      }
+      if (!fs.existsSync(mp3Dir)) {
+        fs.mkdirSync(mp3Dir, { recursive: true });
+      }
+
+      // Save PCM file
+      const pcmPath = pathMod.join(recordingsDir, filename);
+      const buffer = Buffer.from(base64Audio, 'base64');
+      fs.writeFileSync(pcmPath, buffer);
+
+      // Convert to MP3 using ffmpeg
+      const mp3Filename = filename.replace('.pcm', '.mp3');
+      const mp3Path = pathMod.join(mp3Dir, mp3Filename);
+
+      const ffmpeg = spawn('ffmpeg', [
+        '-f', 's16le',           // Input format: signed 16-bit little-endian
+        '-ar', String(sampleRate), // Sample rate
+        '-ac', '1',              // Mono
+        '-i', pcmPath,           // Input file
+        '-y',                    // Overwrite output file
+        mp3Path                  // Output file
+      ]);
+
+      await new Promise((resolve, reject) => {
+        ffmpeg.on('close', (code) => {
+          if (code === 0) {
+            logger.debug(`[Recording] Converted ${filename} to MP3`);
+            resolve();
+          } else {
+            reject(new Error(`ffmpeg exited with code ${code}`));
+          }
+        });
+        ffmpeg.on('error', reject);
+      });
+
+    } catch (error) {
+      logger.error('[Recording] Error saving audio file:', error.message);
+    }
+  };
+
+  await page.exposeFunction('__arborCaptureRemoteAudio', async (base64Audio, sampleRate) => {
+    // This receives audio directly from WebRTC remote track (Umi's voice)
+    remoteAudioChunkCount++;  // Track ALL calls
+
+    if (remoteAudioChunkCount === 1) {
+      logger.info('[RemoteCapture] First audio chunk received from browser!');
+    }
+
+    // Log every 10 chunks to see if we're receiving continuously
+    if (remoteAudioChunkCount % 10 === 0) {
+      logger.info(`[RemoteCapture] Total chunks received: ${remoteAudioChunkCount}`);
+    }
+
+    if (!geminiSession || !geminiSession.ready()) {
+      if (remoteAudioChunkCount % 50 === 0) {
+        logger.warn('[RemoteCapture] Gemini session not ready, skipping chunk', remoteAudioChunkCount,
+          '(session exists:', !!geminiSession,
+          'isReady:', geminiSession ? geminiSession.isReady : 'N/A',
+          'isConnected:', geminiSession ? geminiSession.isConnected : 'N/A', ')');
+      }
+      return;
+    }
+
+    // Skip if we're playing a response (echo prevention)
+    if (isPlayingResponse) {
+      logger.info(`[RemoteCapture] Skipping chunk ${remoteAudioChunkCount} (playing response)`);
+      return;
+    }
+
+    // Perform VAD on the audio
+    const buffer = Buffer.from(base64Audio, 'base64');
+    const samples = new Int16Array(buffer.buffer, buffer.byteOffset, buffer.length / 2);
+    let sumSquares = 0;
+    for (let i = 0; i < samples.length; i++) {
+      sumSquares += samples[i] * samples[i];
+    }
+    const rms = Math.sqrt(sumSquares / samples.length);
+    const isSilent = rms < REMOTE_VAD_THRESHOLD;
+
+    // Log every 5th chunk during active speech to see what's happening
+    if (isRemoteSpeaking && remoteAudioChunkCount % 5 === 0) {
+      logger.info(`[RemoteVAD] Chunk #${remoteAudioChunkCount}: RMS=${rms.toFixed(2)}, isSilent=${isSilent}, threshold=${REMOTE_VAD_THRESHOLD}`);
+    }
+
+    if (!isSilent) {
+      // Speech detected
+      if (!isRemoteSpeaking) {
+        logger.info('[RemoteVAD] Umi speaking detected (RMS:', rms.toFixed(2), ')');
+        isRemoteSpeaking = true;
+        // Start new turn
+        turnNumber++;
+        currentTurnUmiAudio = [];
+        currentTurnAgentAudio = [];
+      }
+      lastRemoteSpeechTime = Date.now();
+
+      // Accumulate Umi's audio for recording
+      currentTurnUmiAudio.push(base64Audio);
+
+      // Clear silence timer
+      if (remoteSilenceTimer) {
+        logger.debug('[RemoteVAD] Clearing silence timer (speech continues)');
+        clearTimeout(remoteSilenceTimer);
+        remoteSilenceTimer = null;
+      }
+
+      // Send audio to Gemini
+      await geminiSession.sendAudio(base64Audio, sampleRate);
+
+      if (remoteAudioChunkCount % 20 === 0) {
+        logger.info(`[RemoteCapture] Sent ${remoteAudioChunkCount} audio chunks (RMS: ${rms.toFixed(2)})`);
+      }
+    } else if (isRemoteSpeaking && lastRemoteSpeechTime) {
+      // Silent chunk during speech - start timer
+      logger.info(`[RemoteVAD] Silence detected (RMS: ${rms.toFixed(2)}), starting/resetting timer`);
+
+      if (remoteSilenceTimer) {
+        clearTimeout(remoteSilenceTimer);
+      }
+
+      remoteSilenceTimer = setTimeout(async () => {
+        const silenceDuration = Date.now() - lastRemoteSpeechTime;
+        logger.info(`[RemoteVAD] Silence timer fired! Duration: ${silenceDuration}ms, Required: ${REMOTE_SILENCE_DURATION}ms`);
+
+        if (silenceDuration >= REMOTE_SILENCE_DURATION) {
+          logger.info('[RemoteVAD] Umi stopped speaking - triggering Gemini response');
+          isRemoteSpeaking = false;
+          lastRemoteSpeechTime = null;
+
+          // Save Umi's audio for this turn
+          if (currentTurnUmiAudio.length > 0) {
+            const combinedUmiAudio = currentTurnUmiAudio.join('');
+            const turnNumPadded = String(turnNumber).padStart(3, '0');
+            await saveAudioFile(combinedUmiAudio, `${turnNumPadded}_umi.pcm`, sampleRate);
+            logger.info(`[Recording] Saved ${turnNumPadded}_umi.pcm`);
+          }
+
+          // Signal turn completion
+          if (geminiSession && geminiSession.ready()) {
+            geminiSession.sendRealtimeInputComplete();
+          }
+        }
+      }, REMOTE_SILENCE_DURATION);
     }
   });
   
-  // Set up audio file saver - saves audio files to recordings directory
+  // Set up audio file saver - saves audio files to recordings directory and converts to MP3
   await page.exposeFunction('__arborSaveAudioFile', async (base64Audio, filename, sampleRate) => {
     const fs = require('fs');
     const pathMod = require('path');
+    const { spawn } = require('child_process');
 
     try {
       // Create recordings directory in project root
       const recordingsDir = pathMod.join(__dirname, '..', '..', 'recordings');
+      const mp3Dir = pathMod.join(recordingsDir, 'mp3');
       if (!fs.existsSync(recordingsDir)) {
         fs.mkdirSync(recordingsDir, { recursive: true });
+      }
+      if (!fs.existsSync(mp3Dir)) {
+        fs.mkdirSync(mp3Dir, { recursive: true });
       }
 
       // Decode base64 to buffer
       const buffer = Buffer.from(base64Audio, 'base64');
 
-      // Save file
+      // Save PCM file
       const filePath = pathMod.join(recordingsDir, filename);
       fs.writeFileSync(filePath, buffer);
 
-      console.log(`[audio-file] Saved: ${filename} (${buffer.length} bytes, ${sampleRate || 'unknown'}Hz) -> ${filePath}`);
+      console.log(`[audio-file] Saved: ${filename} (${buffer.length} bytes, ${sampleRate || 'unknown'}Hz)`);
+
+      // Auto-convert to MP3
+      const mp3Filename = filename.replace('.pcm', '.mp3');
+      const mp3Path = pathMod.join(mp3Dir, mp3Filename);
+      const rate = sampleRate || (filename.includes('_umi') ? 48000 : 24000);
+
+      // Run ffmpeg to convert PCM to MP3
+      const ffmpeg = spawn('ffmpeg', [
+        '-y',                    // Overwrite output
+        '-f', 's16le',           // Input format: signed 16-bit little-endian
+        '-ar', String(rate),     // Sample rate
+        '-ac', '1',              // Mono
+        '-i', filePath,          // Input file
+        '-codec:a', 'libmp3lame',
+        '-qscale:a', '2',        // High quality
+        mp3Path                  // Output file
+      ], { stdio: 'pipe' });
+
+      ffmpeg.on('close', (code) => {
+        if (code === 0) {
+          console.log(`[audio-file] ✓ Converted to MP3: ${mp3Filename}`);
+        } else {
+          console.warn(`[audio-file] ffmpeg exit code: ${code}`);
+        }
+      });
+
+      ffmpeg.on('error', (err) => {
+        console.warn(`[audio-file] ffmpeg not available: ${err.message}`);
+      });
+
       return filePath;
     } catch (e) {
       console.error('[audio-file] Save error:', e.message);
@@ -179,26 +641,28 @@ async function injectAutomation(page, options = {}) {
     }
   });
   
-  // Set up TTS playback handler - plays through PulseAudio for REAL audio flow
+  // Set up audio playback handler - plays Gemini response through PulseAudio
   await page.exposeFunction('__arborPlayAudio', async (base64Audio, sampleRate) => {
     const { spawn } = require('child_process');
     const fs = require('fs');
     const os = require('os');
     const pathMod = require('path');
-    
-    return new Promise((resolve, reject) => {
+
+    return new Promise((resolve) => {
       try {
         // Decode base64 to raw PCM
         const buffer = Buffer.from(base64Audio, 'base64');
-        
+
         // Create temp file for the audio
-        const tmpFile = pathMod.join(os.tmpdir(), `tts_${Date.now()}.raw`);
+        const tmpFile = pathMod.join(os.tmpdir(), `gemini_response_${Date.now()}.raw`);
         fs.writeFileSync(tmpFile, buffer);
-        
-        console.log('[audio] Playing TTS via paplay:', tmpFile, 'rate:', sampleRate);
-        
+
+        console.log('[audio] Playing Gemini response via paplay:', buffer.length, 'bytes, rate:', sampleRate);
+
+        // PAUSE audio capture while response is playing (echo prevention)
+        setResponsePlaying(true);
+
         // Play through PulseAudio using paplay
-        // Set PULSE_SERVER to use the correct PulseAudio socket
         const paplay = spawn('paplay', [
           '--raw',
           '--format=s16le',
@@ -222,27 +686,33 @@ async function injectAutomation(page, options = {}) {
         });
         
         paplay.on('close', (code) => {
+          // RESUME audio capture after response finishes
+          setResponsePlaying(false);
           try { fs.unlinkSync(tmpFile); } catch (e) {}
           if (code !== 0) {
             console.error('[audio] paplay exited with code:', code);
           }
           resolve();
         });
-        
+
         paplay.on('error', (err) => {
+          // RESUME audio capture on error
+          setResponsePlaying(false);
           console.error('[audio] paplay error:', err.message);
           try { fs.unlinkSync(tmpFile); } catch (e) {}
           resolve();
         });
-        
+
         // Timeout safety
         setTimeout(() => {
+          setResponsePlaying(false);
           paplay.kill();
           try { fs.unlinkSync(tmpFile); } catch (e) {}
           resolve();
-        }, 10000);
-        
+        }, 30000);  // 30 second timeout for longer responses
+
       } catch (e) {
+        setResponsePlaying(false);
         console.error('[audio] Playback error:', e.message);
         resolve();
       }
