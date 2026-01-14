@@ -168,13 +168,32 @@ class GeminiLiveSession {
     }
 
     try {
-      // Send empty realtimeInput to signal turn completion
-      await this.session.sendRealtimeInput({});
-      this.logger.info('[GeminiLive] Sent realtime input complete signal');
+      // Log how many chunks have been sent
+      this.logger.info(`[GeminiLive] Signaling turn complete after ${this._audioChunkCount || 0} audio chunks`);
+
+      // Per Google documentation, use activityEnd to signal that user input is complete
+      // This prompts the model to respond
+      // Reference: https://ai.google.dev/gemini-api/docs/live-guide
+      await this.session.sendRealtimeInput({
+        activityEnd: {}
+      });
+      this.logger.info('[GeminiLive] Sent activityEnd via sendRealtimeInput');
 
     } catch (error) {
       this.logger.error('[GeminiLive] Error sending input complete:', error.message);
-      this.onError(error);
+      this.logger.error('[GeminiLive] Error details:', error);
+
+      // Try alternative methods if activityEnd fails
+      try {
+        this.logger.info('[GeminiLive] Trying audioStreamEnd as fallback...');
+        await this.session.sendRealtimeInput({
+          audioStreamEnd: true
+        });
+        this.logger.info('[GeminiLive] Sent audioStreamEnd via sendRealtimeInput');
+      } catch (fallbackError) {
+        this.logger.error('[GeminiLive] Fallback also failed:', fallbackError.message);
+        this.onError(error);
+      }
     }
   }
 
@@ -215,6 +234,10 @@ class GeminiLiveSession {
    */
   _handleMessage(message) {
     try {
+      // Log all incoming messages for debugging
+      const msgKeys = Object.keys(message || {});
+      this.logger.info(`[GeminiLive] Received message with keys: ${msgKeys.join(', ')}`);
+
       // Handle setup complete
       if (message.setupComplete) {
         this.isReady = true;
@@ -224,6 +247,7 @@ class GeminiLiveSession {
 
       // Handle server content (responses)
       if (message.serverContent && message.serverContent.modelTurn) {
+        this.logger.info('[GeminiLive] Received modelTurn response!');
         const parts = message.serverContent.modelTurn.parts || [];
 
         for (const part of parts) {

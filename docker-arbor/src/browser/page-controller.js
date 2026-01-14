@@ -299,6 +299,18 @@ async function injectAutomation(page, options = {}) {
         // Forward audio response to browser for playback
         logger.info(`[GeminiLive] onAudioReceived triggered - audio length: ${audioData.length}, rate: ${sampleRate}`);
 
+        // Save UMI's audio for this turn ONLY ONCE (first time we receive agent audio for this turn)
+        // This prevents overwrites when onAudioReceived is called multiple times per Gemini response
+        if (currentTurnUmiAudio.length > 0 && turnNumber > 0 && umiAudioSavedForTurn < turnNumber) {
+          const turnNumPadded = String(turnNumber).padStart(3, '0');
+          // UMI audio is captured at 16kHz - pass array of chunks (not joined string)
+          await saveAudioFile(currentTurnUmiAudio, `${turnNumPadded}_umi.pcm`, 16000);
+          logger.info(`[Recording] Saved ${turnNumPadded}_umi.pcm (${currentTurnUmiAudio.length} chunks)`);
+          umiAudioSavedForTurn = turnNumber;  // Mark as saved - won't save again for this turn
+          // DON'T clear currentTurnUmiAudio here - let it keep accumulating in case more comes in
+          // It will be cleared when the next turn starts
+        }
+
         // Accumulate agent's audio for recording
         currentTurnAgentAudio.push(audioData);
 
@@ -327,14 +339,18 @@ async function injectAutomation(page, options = {}) {
 
             // Save agent's audio for this turn (after all chunks have been played)
             if (currentTurnAgentAudio.length > 0 && turnNumber > 0) {
-              const combinedAgentAudio = currentTurnAgentAudio.join('');
               const turnNumPadded = String(turnNumber).padStart(3, '0');
-              await saveAudioFile(combinedAgentAudio, `${turnNumPadded}_agent.pcm`, sampleRate);
-              logger.info(`[Recording] Saved ${turnNumPadded}_agent.pcm`);
+              // Pass array of chunks (not joined string) for proper concatenation
+              await saveAudioFile(currentTurnAgentAudio, `${turnNumPadded}_agent.pcm`, sampleRate);
+              logger.info(`[Recording] Saved ${turnNumPadded}_agent.pcm (${currentTurnAgentAudio.length} chunks)`);
 
               // Clear agent audio buffer for next turn
               currentTurnAgentAudio = [];
             }
+
+            // Mark that agent just finished speaking - next UMI audio will start a new turn
+            agentJustFinishedSpeaking = true;
+            logger.info('[Recording] Agent turn complete - next UMI audio will start turn ' + (turnNumber + 1));
           }, 500);
         }
       },
@@ -380,19 +396,20 @@ async function injectAutomation(page, options = {}) {
 
   // Set up remote audio capture - capture Umi's voice directly from WebRTC
   let remoteAudioChunkCount = 0;
-  let lastRemoteSpeechTime = null;
-  let isRemoteSpeaking = false;
-  let remoteSilenceTimer = null;
-  const REMOTE_VAD_THRESHOLD = 500;
-  const REMOTE_SILENCE_DURATION = 1500;
+  let lastAudioChunkTime = null;
+  let turnCompletionTimer = null;
+  const TURN_COMPLETION_SILENCE_MS = 5000;  // Wait 5 seconds of silence before signaling turn complete
 
   // Recording state for conversation turns
   let turnNumber = 0;
   let currentTurnUmiAudio = [];  // Accumulate Umi's audio for current turn
   let currentTurnAgentAudio = [];  // Accumulate agent's audio for current turn
+  let agentJustFinishedSpeaking = false;  // Flag to track when agent finished, so next audio starts new turn
+  let umiAudioSavedForTurn = 0;  // Track which turn we've already saved UMI audio for (prevents overwrites)
 
   // Helper function to save audio files
-  const saveAudioFile = async (base64Audio, filename, sampleRate) => {
+  // Accepts either a single base64 string OR an array of base64 chunks
+  const saveAudioFile = async (base64AudioOrChunks, filename, sampleRate) => {
     const fs = require('fs');
     const pathMod = require('path');
     const { spawn } = require('child_process');
@@ -408,9 +425,20 @@ async function injectAutomation(page, options = {}) {
         fs.mkdirSync(mp3Dir, { recursive: true });
       }
 
+      // Handle array of base64 chunks vs single base64 string
+      let buffer;
+      if (Array.isArray(base64AudioOrChunks)) {
+        // Decode each chunk separately and concatenate the raw PCM buffers
+        const buffers = base64AudioOrChunks.map(chunk => Buffer.from(chunk, 'base64'));
+        buffer = Buffer.concat(buffers);
+        logger.info(`[Recording] Concatenated ${base64AudioOrChunks.length} chunks into ${buffer.length} bytes`);
+      } else {
+        // Single base64 string
+        buffer = Buffer.from(base64AudioOrChunks, 'base64');
+      }
+
       // Save PCM file
       const pcmPath = pathMod.join(recordingsDir, filename);
-      const buffer = Buffer.from(base64Audio, 'base64');
       fs.writeFileSync(pcmPath, buffer);
 
       // Convert to MP3 using ffmpeg
@@ -443,110 +471,138 @@ async function injectAutomation(page, options = {}) {
     }
   };
 
-  await page.exposeFunction('__arborCaptureRemoteAudio', async (base64Audio, sampleRate) => {
-    // This receives audio directly from WebRTC remote track (Umi's voice)
-    remoteAudioChunkCount++;  // Track ALL calls
-
-    if (remoteAudioChunkCount === 1) {
-      logger.info('[RemoteCapture] First audio chunk received from browser!');
-    }
-
-    // Log every 10 chunks to see if we're receiving continuously
-    if (remoteAudioChunkCount % 10 === 0) {
-      logger.info(`[RemoteCapture] Total chunks received: ${remoteAudioChunkCount}`);
-    }
-
-    if (!geminiSession || !geminiSession.ready()) {
-      if (remoteAudioChunkCount % 50 === 0) {
-        logger.warn('[RemoteCapture] Gemini session not ready, skipping chunk', remoteAudioChunkCount,
-          '(session exists:', !!geminiSession,
-          'isReady:', geminiSession ? geminiSession.isReady : 'N/A',
-          'isConnected:', geminiSession ? geminiSession.isConnected : 'N/A', ')');
+  // Helper function to process audio chunks asynchronously (non-blocking)
+  const processAudioChunk = async (base64Audio, sampleRate, chunkNum) => {
+    try {
+      if (!geminiSession || !geminiSession.ready()) {
+        if (chunkNum <= 5 || chunkNum % 50 === 0) {
+          logger.warn(`[RemoteCapture] Gemini session not ready, skipping chunk ${chunkNum}`);
+        }
+        return;
       }
-      return;
-    }
 
-    // Skip if we're playing a response (echo prevention)
-    if (isPlayingResponse) {
-      logger.info(`[RemoteCapture] Skipping chunk ${remoteAudioChunkCount} (playing response)`);
-      return;
-    }
-
-    // Perform VAD on the audio
-    const buffer = Buffer.from(base64Audio, 'base64');
-    const samples = new Int16Array(buffer.buffer, buffer.byteOffset, buffer.length / 2);
-    let sumSquares = 0;
-    for (let i = 0; i < samples.length; i++) {
-      sumSquares += samples[i] * samples[i];
-    }
-    const rms = Math.sqrt(sumSquares / samples.length);
-    const isSilent = rms < REMOTE_VAD_THRESHOLD;
-
-    // Log every 5th chunk during active speech to see what's happening
-    if (isRemoteSpeaking && remoteAudioChunkCount % 5 === 0) {
-      logger.info(`[RemoteVAD] Chunk #${remoteAudioChunkCount}: RMS=${rms.toFixed(2)}, isSilent=${isSilent}, threshold=${REMOTE_VAD_THRESHOLD}`);
-    }
-
-    if (!isSilent) {
-      // Speech detected
-      if (!isRemoteSpeaking) {
-        logger.info('[RemoteVAD] Umi speaking detected (RMS:', rms.toFixed(2), ')');
-        isRemoteSpeaking = true;
-        // Start new turn
-        turnNumber++;
-        currentTurnUmiAudio = [];
-        currentTurnAgentAudio = [];
+      // Skip if we're playing a response (echo prevention)
+      if (isPlayingResponse) {
+        if (chunkNum <= 5 || chunkNum % 50 === 0) {
+          logger.debug(`[RemoteCapture] Skipping chunk ${chunkNum} - response is playing`);
+        }
+        return;
       }
-      lastRemoteSpeechTime = Date.now();
 
       // Accumulate Umi's audio for recording
       currentTurnUmiAudio.push(base64Audio);
 
-      // Clear silence timer
-      if (remoteSilenceTimer) {
-        logger.debug('[RemoteVAD] Clearing silence timer (speech continues)');
-        clearTimeout(remoteSilenceTimer);
-        remoteSilenceTimer = null;
-      }
-
-      // Send audio to Gemini
-      await geminiSession.sendAudio(base64Audio, sampleRate);
-
-      if (remoteAudioChunkCount % 20 === 0) {
-        logger.info(`[RemoteCapture] Sent ${remoteAudioChunkCount} audio chunks (RMS: ${rms.toFixed(2)})`);
-      }
-    } else if (isRemoteSpeaking && lastRemoteSpeechTime) {
-      // Silent chunk during speech - start timer
-      logger.info(`[RemoteVAD] Silence detected (RMS: ${rms.toFixed(2)}), starting/resetting timer`);
-
-      if (remoteSilenceTimer) {
-        clearTimeout(remoteSilenceTimer);
-      }
-
-      remoteSilenceTimer = setTimeout(async () => {
-        const silenceDuration = Date.now() - lastRemoteSpeechTime;
-        logger.info(`[RemoteVAD] Silence timer fired! Duration: ${silenceDuration}ms, Required: ${REMOTE_SILENCE_DURATION}ms`);
-
-        if (silenceDuration >= REMOTE_SILENCE_DURATION) {
-          logger.info('[RemoteVAD] Umi stopped speaking - triggering Gemini response');
-          isRemoteSpeaking = false;
-          lastRemoteSpeechTime = null;
-
-          // Save Umi's audio for this turn
-          if (currentTurnUmiAudio.length > 0) {
-            const combinedUmiAudio = currentTurnUmiAudio.join('');
-            const turnNumPadded = String(turnNumber).padStart(3, '0');
-            await saveAudioFile(combinedUmiAudio, `${turnNumPadded}_umi.pcm`, sampleRate);
-            logger.info(`[Recording] Saved ${turnNumPadded}_umi.pcm`);
-          }
-
-          // Signal turn completion
-          if (geminiSession && geminiSession.ready()) {
-            geminiSession.sendRealtimeInputComplete();
-          }
+      // Send audio to Gemini (fire and forget - don't block)
+      geminiSession.sendAudio(base64Audio, sampleRate).then(() => {
+        if (chunkNum % 10 === 0) {
+          logger.info(`[RemoteCapture] ✓ Sent chunk #${chunkNum} to Gemini (${sampleRate}Hz)`);
         }
-      }, REMOTE_SILENCE_DURATION);
+      }).catch((error) => {
+        logger.error(`[RemoteCapture] Error sending chunk #${chunkNum}:`, error.message);
+      });
+
+    } catch (error) {
+      logger.error(`[RemoteCapture] Error processing chunk #${chunkNum}:`, error.message);
     }
+  };
+
+  // ============================================================
+  // POLLING-BASED AUDIO CAPTURE (bypasses exposeFunction limitations)
+  // Browser queues chunks locally, Node.js polls to retrieve them
+  // ============================================================
+
+  // Start polling for audio chunks from the browser
+  let pollingInterval = null;
+  let consecutiveEmptyPolls = 0;
+  const POLL_INTERVAL_MS = 200;  // Poll every 200ms
+  const MAX_EMPTY_POLLS_BEFORE_TURN_COMPLETE = 25;  // 5 seconds of no chunks = turn complete
+
+  const pollForAudioChunks = async () => {
+    try {
+      // Get queued chunks from browser
+      const result = await page.evaluate(() => {
+        if (!window.__arborAudioQueue) {
+          return { chunks: [], count: 0 };
+        }
+        // Drain the queue
+        const chunks = window.__arborAudioQueue.splice(0, window.__arborAudioQueue.length);
+        return {
+          chunks: chunks,
+          count: window.__arborAudioChunkCount || 0
+        };
+      });
+
+      if (result.chunks.length > 0) {
+        consecutiveEmptyPolls = 0;  // Reset empty poll counter
+
+        logger.info(`[RemoteCapture] Polled ${result.chunks.length} chunks from browser (total: ${result.count})`);
+
+        for (const chunk of result.chunks) {
+          remoteAudioChunkCount++;
+          const chunkNum = remoteAudioChunkCount;
+          lastAudioChunkTime = Date.now();
+
+          // Start new turn if: first chunk ever OR agent just finished speaking
+          if (chunkNum === 1 || agentJustFinishedSpeaking) {
+            turnNumber++;
+            logger.info(`[RemoteCapture] Starting turn ${turnNumber} (chunk #${chunkNum}, agentJustFinished=${agentJustFinishedSpeaking})`);
+            currentTurnUmiAudio = [];
+            currentTurnAgentAudio = [];
+            agentJustFinishedSpeaking = false;  // Reset flag
+          }
+
+          // Clear turn completion timer (still receiving audio)
+          if (turnCompletionTimer) {
+            clearTimeout(turnCompletionTimer);
+            turnCompletionTimer = null;
+          }
+
+          // Process the chunk
+          await processAudioChunk(chunk.data, chunk.rate, chunkNum);
+        }
+      } else {
+        consecutiveEmptyPolls++;
+
+        // With automatic VAD enabled (default), Gemini will automatically detect
+        // speech pauses and respond. We do NOT send manual turn completion signals
+        // as that causes error 1007 "invalid argument".
+        // Just log when we detect silence for debugging.
+        if (consecutiveEmptyPolls === MAX_EMPTY_POLLS_BEFORE_TURN_COMPLETE && remoteAudioChunkCount > 0) {
+          logger.info(`[RemoteCapture] Silence detected (5s) - waiting for Gemini VAD to respond automatically (sent ${remoteAudioChunkCount} chunks)`);
+        }
+      }
+    } catch (error) {
+      logger.error('[RemoteCapture] Polling error:', error.message);
+    }
+  };
+
+  // Start the polling loop
+  pollingInterval = setInterval(pollForAudioChunks, POLL_INTERVAL_MS);
+  logger.info(`[RemoteCapture] Started polling for audio chunks every ${POLL_INTERVAL_MS}ms`);
+
+  // exposeFunction for direct audio capture from browser
+  // This is used by setupWebRTCAudioRouting() in injected-automation.js
+  await page.exposeFunction('__arborCaptureRemoteAudio', async (base64Audio, sampleRate) => {
+    remoteAudioChunkCount++;
+    const chunkNum = remoteAudioChunkCount;
+    lastAudioChunkTime = Date.now();
+
+    // Start new turn if: first chunk ever OR agent just finished speaking
+    if (chunkNum === 1 || agentJustFinishedSpeaking) {
+      turnNumber++;
+      logger.info(`[RemoteCapture] Starting turn ${turnNumber} (chunk #${chunkNum}, agentJustFinished=${agentJustFinishedSpeaking})`);
+      currentTurnUmiAudio = [];
+      currentTurnAgentAudio = [];
+      agentJustFinishedSpeaking = false;  // Reset flag
+    }
+
+    if (chunkNum <= 5 || chunkNum % 20 === 0) {
+      logger.info(`[RemoteCapture] Received chunk #${chunkNum} via exposeFunction (${sampleRate}Hz) [turn ${turnNumber}]`);
+    }
+
+    // Process the chunk - send to Gemini
+    await processAudioChunk(base64Audio, sampleRate, chunkNum);
+    return true;
   });
   
   // Set up audio file saver - saves audio files to recordings directory and converts to MP3
@@ -641,6 +697,27 @@ async function injectAutomation(page, options = {}) {
     }
   });
   
+  // Expose function to manually signal turn completion (for browser-side use)
+  await page.exposeFunction('__arborSignalTurnComplete', async () => {
+    // Clear any pending automatic turn completion timer
+    if (turnCompletionTimer) {
+      clearTimeout(turnCompletionTimer);
+      turnCompletionTimer = null;
+    }
+
+    if (geminiSession && geminiSession.ready() && !isPlayingResponse) {
+      logger.info('[RemoteCapture] Manual turn completion signaled from browser');
+      try {
+        await geminiSession.sendRealtimeInputComplete();
+        logger.info('[RemoteCapture] ✓ Turn completion signaled to Gemini');
+      } catch (error) {
+        logger.error('[RemoteCapture] Error signaling turn completion:', error.message);
+      }
+    } else {
+      logger.warn('[RemoteCapture] Cannot signal turn completion - session not ready or response playing');
+    }
+  });
+
   // Set up audio playback handler - plays Gemini response through PulseAudio
   await page.exposeFunction('__arborPlayAudio', async (base64Audio, sampleRate) => {
     const { spawn } = require('child_process');
@@ -658,6 +735,12 @@ async function injectAutomation(page, options = {}) {
         fs.writeFileSync(tmpFile, buffer);
 
         console.log('[audio] Playing Gemini response via paplay:', buffer.length, 'bytes, rate:', sampleRate);
+
+        // Clear any pending turn completion timer (we're responding now)
+        if (turnCompletionTimer) {
+          clearTimeout(turnCompletionTimer);
+          turnCompletionTimer = null;
+        }
 
         // PAUSE audio capture while response is playing (echo prevention)
         setResponsePlaying(true);
