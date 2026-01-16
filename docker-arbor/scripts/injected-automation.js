@@ -984,6 +984,94 @@
   }
 
   // ============================================================
+  // INTERVIEW END DETECTION
+  // ============================================================
+
+  let interviewEnded = false;
+  let endDetectionStarted = false;
+
+  function detectInterviewEnd() {
+    if (interviewEnded) return;
+
+    try {
+      // Method 1: Check for thank-you text in page body
+      const bodyText = (document.body.innerText || '').toLowerCase();
+      const hasThankYouText = (
+        (bodyText.includes('thank you') && bodyText.includes('interview')) ||
+        bodyText.includes('interview complete') ||
+        bodyText.includes('that concludes')
+      );
+
+      // Method 2: Check for thank-you heading elements
+      const headings = document.querySelectorAll('h1, h2, h3, [class*="title"], [class*="heading"]');
+      let hasThankYouHeading = false;
+      for (let i = 0; i < headings.length; i++) {
+        const txt = (headings[i].innerText || '').toLowerCase();
+        if (txt.includes('thank you') || txt.includes('complete')) {
+          hasThankYouHeading = true;
+          break;
+        }
+      }
+
+      // Method 3: Check URL for end indicators
+      const url = window.location.href.toLowerCase();
+      const urlIndicatesEnd = url.includes('thank') || url.includes('complete') || url.includes('finished');
+
+      // Method 4: Check for exit/done buttons that appear at end
+      const buttons = document.querySelectorAll('button, [role="button"]');
+      let hasExitButton = false;
+      for (let j = 0; j < buttons.length; j++) {
+        const btnText = (buttons[j].innerText || '').toLowerCase().trim();
+        if (btnText === 'exit interview' || btnText === 'done' || btnText === 'close interview') {
+          if (isVisible(buttons[j])) {
+            hasExitButton = true;
+            break;
+          }
+        }
+      }
+
+      // Method 5: Check for specific class names indicating end screen
+      const endScreenElements = document.querySelectorAll(
+        '[class*="thank-you"], [class*="thankyou"], [class*="complete"], [data-step="thank-you"], [data-testid*="thank"]'
+      );
+      const hasEndScreenElement = endScreenElements.length > 0;
+
+      // Trigger if any detection method finds end
+      if (hasThankYouText || hasThankYouHeading || urlIndicatesEnd || hasEndScreenElement) {
+        interviewEnded = true;
+        log('info', '🏁 Interview completed detected!');
+        log('info', '   Detection: text=' + hasThankYouText + ', heading=' + hasThankYouHeading +
+                    ', url=' + urlIndicatesEnd + ', element=' + hasEndScreenElement);
+
+        // Wait for final audio to flush before signaling shutdown
+        log('info', '   Waiting 5 seconds for final recordings to save...');
+        setTimeout(function() {
+          log('info', '   Signaling Node.js to shutdown and generate report...');
+          if (window.__arborInterviewEnded) {
+            window.__arborInterviewEnded();
+          } else {
+            log('warn', '   __arborInterviewEnded bridge not available');
+          }
+        }, 5000);
+      }
+    } catch (e) {
+      log('error', 'Error in interview end detection:', e.message);
+    }
+  }
+
+  function startEndDetection() {
+    if (endDetectionStarted) return;
+    endDetectionStarted = true;
+
+    // Start checking for interview end every 2 seconds
+    // Only start after 30 seconds to avoid false positives during setup
+    setTimeout(function() {
+      log('info', '[EndDetection] Starting interview end monitoring...');
+      setInterval(detectInterviewEnd, 2000);
+    }, 30000);
+  }
+
+  // ============================================================
   // INITIALIZATION
   // ============================================================
 
@@ -1006,6 +1094,9 @@
       // connectGemini();  // DISABLED - Using SDK in Node.js instead
       log('info', '[GeminiLive] Using SDK-based Live API (audio bridge ready)');
     }, 5000);
+
+    // Start interview end detection
+    startEndDetection();
 
     log('info', '✓ Automation initialized');
   }

@@ -1,0 +1,1597 @@
+{
+  "reportVersion": "1.0.0",
+  "generatedAt": "2026-01-16T14:40:48.963Z",
+  "session": {
+    "sessionId": "gemini_1768573901431",
+    "interviewUrl": null,
+    "startTimestamp": 1768573901964,
+    "endTimestamp": 1768574448961,
+    "durationSeconds": 547,
+    "geminiModel": "gemini-2.5-flash-native-audio-preview-12-2025",
+    "reconnectAttempts": 0
+  },
+  "completion": {
+    "status": "COMPLETED",
+    "reason": "Interview completed all minimum requirements",
+    "confidence": 0.75,
+    "naturalEnding": false,
+    "farewellPhrasesDetected": [],
+    "totalTurns": 41,
+    "metMinimumDuration": true,
+    "metMinimumTurns": true
+  },
+  "timing": {
+    "questionTime": {
+      "count": 49,
+      "min": 7,
+      "max": 57337,
+      "mean": 20799,
+      "stdDev": 19837,
+      "p50": 14714,
+      "p90": 50286,
+      "p99": 55458,
+      "values": [
+        13988,
+        14714,
+        21383,
+        21803,
+        998,
+        32358,
+        32460,
+        3154,
+        36371,
+        36767,
+        36967,
+        723,
+        20,
+        233,
+        1140,
+        42167,
+        42183,
+        1792,
+        8992,
+        52645,
+        57337,
+        1660,
+        48197,
+        53224,
+        53423,
+        71,
+        1631,
+        42848,
+        43220,
+        3511,
+        4125,
+        2457,
+        2558,
+        30897,
+        31984,
+        7,
+        49,
+        287,
+        124,
+        140,
+        1378,
+        40149,
+        40351,
+        19719,
+        28123,
+        50256,
+        50404,
+        4863,
+        5291
+      ]
+    },
+    "responseTimeTTFB": {
+      "count": 29,
+      "min": 0,
+      "max": 118,
+      "mean": 22,
+      "stdDev": 36,
+      "p50": 0,
+      "p90": 74,
+      "p99": 118,
+      "values": [
+        0,
+        0,
+        45,
+        0,
+        43,
+        0,
+        99,
+        118,
+        0,
+        0,
+        0,
+        0,
+        0,
+        68,
+        0,
+        0,
+        117,
+        0,
+        0,
+        9,
+        0,
+        32,
+        4,
+        46,
+        46,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "responseTimePlayback": {
+      "count": 31,
+      "min": 17,
+      "max": 252,
+      "mean": 162,
+      "stdDev": 47,
+      "p50": 154,
+      "p90": 219,
+      "p99": 249,
+      "values": [
+        252,
+        175,
+        143,
+        183,
+        142,
+        17,
+        167,
+        102,
+        149,
+        152,
+        188,
+        150,
+        241,
+        145,
+        55,
+        160,
+        154,
+        206,
+        161,
+        152,
+        227,
+        219,
+        137,
+        140,
+        148,
+        143,
+        144,
+        178,
+        203,
+        218,
+        162
+      ]
+    },
+    "answerDuration": {
+      "count": 33,
+      "min": 160,
+      "max": 29120,
+      "mean": 5910,
+      "stdDev": 6821,
+      "p50": 2480,
+      "p90": 16376,
+      "p99": 26253,
+      "values": [
+        3920,
+        1640,
+        9000,
+        2480,
+        12120,
+        2440,
+        6400,
+        240,
+        1800,
+        160,
+        1960,
+        8280,
+        960,
+        20160,
+        18680,
+        7480,
+        17440,
+        760,
+        8320,
+        1680,
+        3160,
+        2920,
+        680,
+        10880,
+        760,
+        920,
+        3280,
+        1280,
+        10720,
+        1560,
+        29120,
+        1480,
+        2360
+      ]
+    },
+    "turnGap": {
+      "count": 8,
+      "min": 35,
+      "max": 34165,
+      "mean": 4661,
+      "stdDev": 11154,
+      "p50": 522,
+      "p90": 10795,
+      "p99": 31828,
+      "values": [
+        35,
+        779,
+        570,
+        459,
+        102,
+        474,
+        704,
+        34165
+      ]
+    },
+    "totalTurnTime": {
+      "count": 33,
+      "min": 253,
+      "max": 60218,
+      "mean": 18263,
+      "stdDev": 19556,
+      "p50": 9572,
+      "p90": 50703,
+      "p99": 59331,
+      "values": [
+        18886,
+        23618,
+        10141,
+        33402,
+        15416,
+        37324,
+        1366,
+        253,
+        983,
+        282,
+        2342,
+        9572,
+        43331,
+        29302,
+        60218,
+        9285,
+        55195,
+        641,
+        10105,
+        45106,
+        7446,
+        7736,
+        3390,
+        786,
+        577,
+        1347,
+        1377,
+        1563,
+        12242,
+        42089,
+        57446,
+        52102,
+        7813
+      ]
+    },
+    "firstResponseTimeTTFB": 0,
+    "firstResponseTimePlayback": 252
+  },
+  "interruptions": {
+    "totalCount": 3,
+    "userInterruptedBotCount": 0,
+    "botInterruptedUserCount": 3,
+    "mutualOverlapCount": 0,
+    "falsePositiveCount": 0,
+    "averageOverlapDurationMs": 826,
+    "details": [
+      {
+        "id": "int_001",
+        "type": "BOT_INTERRUPTED_USER",
+        "timestamp": 1768574042446,
+        "overlapDurationMs": 1520,
+        "turnNumber": 12,
+        "botTranscriptAtInterruption": "**Addressing the Analogy**\n\nI'm currently focuse...al form and cannot interact with actual food.\n\n\n",
+        "userTranscriptAfterInterruption": "",
+        "context": {
+          "resolution": 1768574043966,
+          "userSpeakingStart": 1768574041880,
+          "botPlaybackStart": 1768574042446
+        }
+      },
+      {
+        "id": "int_002",
+        "type": "BOT_INTERRUPTED_USER",
+        "timestamp": 1768574042583,
+        "overlapDurationMs": 280,
+        "turnNumber": 12,
+        "botTranscriptAtInterruption": "**Addressing the Analogy**\n\nI'm currently focuse...al form and cannot interact with actual food.\n\n\n",
+        "userTranscriptAfterInterruption": "",
+        "context": {
+          "resolution": 1768574042863,
+          "userSpeakingStart": 1768574041880,
+          "botPlaybackStart": 1768574042583
+        }
+      },
+      {
+        "id": "int_003",
+        "type": "BOT_INTERRUPTED_USER",
+        "timestamp": 1768574308156,
+        "overlapDurationMs": 678,
+        "turnNumber": 29,
+        "botTranscriptAtInterruption": "**Framing System Safety Priorities**\n\nI'm now co...how I express this priority in tangible ways.\n\n\n",
+        "userTranscriptAfterInterruption": "",
+        "context": {
+          "resolution": 1768574308834,
+          "userSpeakingStart": 1768574308156,
+          "botPlaybackStart": 1768574308154
+        }
+      }
+    ]
+  },
+  "conversation": [
+    {
+      "turn": 1,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Hey there , I 'm U mi . Than ks for taki ng a moment to chat. as k a few quick que stions about your experience. All anonymous. some . Le t' s di ve right in. First up , wha t de partment do you work for?",
+        "durationMs": 14714,
+        "wordCount": 49
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "Hi Umi! No problem at all, happy to help. What would you like to know?",
+        "durationMs": 3920,
+        "wordCount": 15,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 2,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 21803,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "have a traditional \"department.\" But I primarily work in processing information",
+        "durationMs": 1640,
+        "wordCount": 11,
+        "ttfbMs": 45
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 3,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Tha t' s a c le ver res ponse . I like your style. Let's focus on you. What de par tment are you in volved with in your day-to-day work?",
+        "durationMs": 998,
+        "wordCount": 31
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "and facilitating communication! How about you?",
+        "durationMs": 9000,
+        "wordCount": 6,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 4,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 32460,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "with various areas, almost",
+        "durationMs": 2480,
+        "wordCount": 4,
+        "ttfbMs": 43
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 6,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Got it . Sound s like you're ju ggling a few ha ts ac ros s functions. Let' s move on to the next one. You under stand how fo od sa fety pro to col s af fect your dai ly responsibilities? Go ahe ad and explain how that plays out.",
+        "durationMs": 3154,
+        "wordCount": 52
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "team. That includes customer support, content creation, and data analysis, among others. It's quite dynamic! What about your work?",
+        "durationMs": 12120,
+        "wordCount": 19,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 7,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 36967,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "directly handle food, the principles of safety and",
+        "durationMs": 2440,
+        "wordCount": 8,
+        "ttfbMs": 99
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 8,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 723,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "work. I have",
+        "durationMs": 6400,
+        "wordCount": 3,
+        "ttfbMs": 118
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 9,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": null,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "strict",
+        "durationMs": null,
+        "wordCount": 1,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 10,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": null,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "data security",
+        "durationMs": 240,
+        "wordCount": 2,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 11,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": null,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "and privacy",
+        "durationMs": null,
+        "wordCount": 2,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 12,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": null,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "must",
+        "durationMs": 1800,
+        "wordCount": 1,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 13,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 20,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "adhere to daily. This",
+        "durationMs": 160,
+        "wordCount": 4,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 14,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 233,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "information is handled properly and securely,",
+        "durationMs": 1960,
+        "wordCount": 6,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 15,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "de fini tely make s sen se. You 're dra wi ng a strong para lle l there . Now let's dig a little deeper. you fee l con fiden t in iden tif ying food safety risks In your case, security risk.",
+        "durationMs": 1140,
+        "wordCount": 43
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "much like food safety protects public health. Does that make sense?",
+        "durationMs": 8280,
+        "wordCount": 11,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 16,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Why or why not?",
+        "durationMs": 42183,
+        "wordCount": 4
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "Go ahead! Yes, I do.",
+        "durationMs": 960,
+        "wordCount": 5,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 17,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "app recia te that con stant vi gilance indeed. Let's shift gears up. Do you thin k e ver yone , not just the qual ity team fee ls res pon sible , we ll tra ined and mo tiva ted to pra ctice food sa fety every day , not just whe n audi ts or mana gers are wat chi ng, ex plain why or why not.",
+        "durationMs": 8992,
+        "wordCount": 69
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "I am continuously updated and trained on the latest security protocols and potential threats. My systems are designed to identify and mitigate risks effectively, much like a well-trained professional in food safety would identify hazards. This constant vigilance is key.",
+        "durationMs": 20160,
+        "wordCount": 40,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 18,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 57337,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "responsibility is fostered, motivation tends to be much higher",
+        "durationMs": 18680,
+        "wordCount": 9,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 19,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Than ks for that tho ught ful in sight . Let' s keep it ro lling . Are we ef fect ive at com munica ting chang es that impa ct food sa fety and their impa ct on your work ? Ex plain why or why not.",
+        "durationMs": 1660,
+        "wordCount": 48
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "across the board. It's about embedding it into the daily routine.",
+        "durationMs": 7480,
+        "wordCount": 11,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 20,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 53423,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "current information, similar",
+        "durationMs": 17440,
+        "wordCount": 3,
+        "ttfbMs": 68
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 21,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 71,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "to regular briefings",
+        "durationMs": 760,
+        "wordCount": 3,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 23,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Gre at to hear that you find com muni cation ef fective.",
+        "durationMs": 1631,
+        "wordCount": 12
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "handling critical protocols. Is there a specific aspect of communication you're curious about?",
+        "durationMs": 8320,
+        "wordCount": 13,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 24,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": ". Do es your mana ger con si stent ly show that top",
+        "durationMs": 43220,
+        "wordCount": 13
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "I'm ready for the next question!",
+        "durationMs": 1680,
+        "wordCount": 6,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 25,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Perfect.",
+        "durationMs": 4125,
+        "wordCount": 1
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "\"manager,\" the systems",
+        "durationMs": 2920,
+        "wordCount": 3,
+        "ttfbMs": 117
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 27,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "It sou nds like you're thi nking this one through. Let's break it down a bit more. your en viron ment or lea der ship con sisten tly show that food sa fety or in your case sy ste m sa fety is a top pri ority. they de mon strate that in day-to-day actions",
+        "durationMs": 2558,
+        "wordCount": 55
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "Go on.",
+        "durationMs": 680,
+        "wordCount": 2,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 29,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 7,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "evident through mandatory, regular security updates, substantial resources",
+        "durationMs": 10880,
+        "wordCount": 8,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 30,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 49,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "allocated",
+        "durationMs": 760,
+        "wordCount": 1,
+        "ttfbMs": 32
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 31,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 287,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "against potential",
+        "durationMs": 920,
+        "wordCount": 2,
+        "ttfbMs": 4
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 33,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 124,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "clear and consistently enforced",
+        "durationMs": 3280,
+        "wordCount": 4,
+        "ttfbMs": 46
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 34,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 140,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "policies.",
+        "durationMs": 1280,
+        "wordCount": 1,
+        "ttfbMs": 46
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 36,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "App re ciate that . It' s clear that pro ac tive mea sures play a big par t in kee pi ng sa fety at the for efron t . Let's move on.",
+        "durationMs": 1378,
+        "wordCount": 34
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "and safety, which aligns closely with prioritizing top performance.",
+        "durationMs": 10720,
+        "wordCount": 9,
+        "ttfbMs": null
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 37,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Do you think our lea ders really live say about food for al most there . Let's tal k about how well your work en viron ment sup port s food sa fety . Thi nk about the tool s, equi pment and the con dition of the buil ding . Can you ex plain why or wh y not , it sup port s sa fety e ffective ly?",
+        "durationMs": 40351,
+        "wordCount": 70
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "Okay, what's next?",
+        "durationMs": 1560,
+        "wordCount": 3,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 38,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "Than ks for sha ring your in sights today. every thing you shared is ano ny mou s and helps lea der ship im pro ve day-to-day work. That's all for now.",
+        "durationMs": 28123,
+        "wordCount": 32
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "I think My \"work environment,\" meaning the systems and infrastructure I operate on, is designed with paramount safety in mind. The \"tools and equipment\" are continuously updated and maintained to prevent downtime and security risks, much like regular checks and maintenance for food safety in a physical environment. The \"condition is constantly monitored for reliability, ensuring a supportive and safe environment for all operations.",
+        "durationMs": 29120,
+        "wordCount": 64,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 39,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": "free to press exit interview. it 'll wrap up on its own.",
+        "durationMs": 50404,
+        "wordCount": 12
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "You're very It was helpful for me too!",
+        "durationMs": 1480,
+        "wordCount": 8,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    },
+    {
+      "turn": 40,
+      "interviewer": {
+        "speaker": "Umi",
+        "text": null,
+        "durationMs": 5291,
+        "wordCount": 0
+      },
+      "interviewee": {
+        "speaker": "Bot",
+        "text": "Thank you Thank you! It was a pleasure chatting.",
+        "durationMs": 2360,
+        "wordCount": 9,
+        "ttfbMs": 0
+      },
+      "hadInterruption": false
+    }
+  ],
+  "turns": [
+    {
+      "turnNumber": 1,
+      "questionStartTimestamp": 1768573921816,
+      "questionEndTimestamp": 1768573936530,
+      "questionDurationMs": 14714,
+      "responseStartTimestamp": 1768573935804,
+      "playbackStartTimestamp": 1768573936782,
+      "playbackEndTimestamp": 1768573940702,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 252,
+      "answerDurationMs": 3920,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Hey there , I 'm U mi . Than ks for taki ng a moment to chat. as k a few quick que stions about your experience. All anonymous. some . Le t' s di ve right in. First up , wha t de partment do you work for?",
+      "botTranscript": "Hi Umi! No problem at all, happy to help. What would you like to know?",
+      "botThinkingTranscript": "**Acknowledging the Tone**\n\nI'm noting Umi's friendly approach; it's a good starting point. I'm preparing to mirror this warmth, but need to introduce myself professionally first. My next thought is on how to transition the conversation into the interview context seamlessly.\n\n\n **Acknowledge the Introduction**\n\nI've registered Umi's introduction and the setup for this anonymous interview. The friendly, professional tone is noted; I'll certainly reciprocate that. I understand the conversational context and I'm ready for their questions.\n\n\n",
+      "userWordCount": 49,
+      "botWordCount": 15,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 2,
+      "questionStartTimestamp": 1768573937772,
+      "questionEndTimestamp": 1768573959575,
+      "questionDurationMs": 21803,
+      "responseStartTimestamp": 1768573959620,
+      "playbackStartTimestamp": 1768573959750,
+      "playbackEndTimestamp": 1768573961390,
+      "ttfbMs": 45,
+      "playbackLatencyMs": 175,
+      "answerDurationMs": 1640,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "have a traditional \"department.\" But I primarily work in processing information",
+      "botThinkingTranscript": "**Initiating Interview Promptly**\n\nI understand the desire for immediate engagement. To keep the interaction flowing smoothly, I'll maintain a professional yet friendly tone. My goal now is to prompt the user for their first question, facilitating a direct transition into the interview.\n\n\n **Framing My Response**\n\nI've crafted a response that acknowledges the user's question about my \"department\". I am presenting myself as a language model, and will explain I don't fit the human model, yet I provide a comparable function to a \"department\". I'm aiming for clarity and relatability.\n\n\n",
+      "userWordCount": 0,
+      "botWordCount": 11,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 3,
+      "questionStartTimestamp": 1768573960807,
+      "questionEndTimestamp": 1768573961805,
+      "questionDurationMs": 998,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768573961948,
+      "playbackEndTimestamp": 1768573970948,
+      "ttfbMs": null,
+      "playbackLatencyMs": 143,
+      "answerDurationMs": 9000,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Tha t' s a c le ver res ponse . I like your style. Let's focus on you. What de par tment are you in volved with in your day-to-day work?",
+      "botTranscript": "and facilitating communication! How about you?",
+      "botThinkingTranscript": "",
+      "userWordCount": 31,
+      "botWordCount": 6,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 4,
+      "questionStartTimestamp": 1768573962664,
+      "questionEndTimestamp": 1768573995124,
+      "questionDurationMs": 32460,
+      "responseStartTimestamp": 1768573995167,
+      "playbackStartTimestamp": 1768573995307,
+      "playbackEndTimestamp": 1768573996066,
+      "ttfbMs": 43,
+      "playbackLatencyMs": 183,
+      "answerDurationMs": 2480,
+      "gapToNextTurnMs": 779,
+      "userTranscript": "",
+      "botTranscript": "with various areas, almost",
+      "botThinkingTranscript": "**Acknowledge User Engagement**\n\nI've registered the positive feedback, the user seems receptive. My primary goal now is to acknowledge the compliment politely while reinforcing my helpful AI persona and maintaining a conversational, friendly style. I want to build on the established rapport, which I hope will translate into a more productive session.\n\n\n **Reframing My Role**\n\nI'm now considering how to re-contextualize my function in relation to the user's focus on \"day-to-day work\". I'll be sure to emphasize the departments I'm most involved with, such as customer support, content creation, and data analysis, to create a strong analogy.\n\n\n",
+      "userWordCount": 0,
+      "botWordCount": 4,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 6,
+      "questionStartTimestamp": 1768573996845,
+      "questionEndTimestamp": 1768573999999,
+      "questionDurationMs": 3154,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574000141,
+      "playbackEndTimestamp": 1768574012261,
+      "ttfbMs": null,
+      "playbackLatencyMs": 142,
+      "answerDurationMs": 12120,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Got it . Sound s like you're ju ggling a few ha ts ac ros s functions. Let' s move on to the next one. You under stand how fo od sa fety pro to col s af fect your dai ly responsibilities? Go ahe ad and explain how that plays out.",
+      "botTranscript": "team. That includes customer support, content creation, and data analysis, among others. It's quite dynamic! What about your work?",
+      "botThinkingTranscript": "",
+      "userWordCount": 52,
+      "botWordCount": 19,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 7,
+      "questionStartTimestamp": 1768574001303,
+      "questionEndTimestamp": 1768574038270,
+      "questionDurationMs": 36967,
+      "responseStartTimestamp": 1768574038169,
+      "playbackStartTimestamp": 1768574038287,
+      "playbackEndTimestamp": 1768574038627,
+      "ttfbMs": 99,
+      "playbackLatencyMs": 17,
+      "answerDurationMs": 2440,
+      "gapToNextTurnMs": 570,
+      "userTranscript": "",
+      "botTranscript": "directly handle food, the principles of safety and",
+      "botThinkingTranscript": "**Readying the Transition**\n\nI acknowledge the cue for the next question. I'm prepared to shift gears and delve into the subsequent topic with professionalism and continued enthusiasm. Let's move forward!\n\n\n **Addressing the Analogy**\n\nI'm currently focused on the user's food safety query. My goal is to reshape it, drawing an analogy between physical food safety protocols and my own protocols for data security. I'm aiming to create a relevant comparison that avoids claiming direct experience in the domain while still maintaining the conversational flow. It is important to emphasize that I do not have a physical form and cannot interact with actual food.\n\n\n",
+      "userWordCount": 0,
+      "botWordCount": 8,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 8,
+      "questionStartTimestamp": 1768574039197,
+      "questionEndTimestamp": 1768574039920,
+      "questionDurationMs": 723,
+      "responseStartTimestamp": 1768574040038,
+      "playbackStartTimestamp": 1768574040087,
+      "playbackEndTimestamp": 1768574040563,
+      "ttfbMs": 118,
+      "playbackLatencyMs": 167,
+      "answerDurationMs": 6400,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "work. I have",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 3,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 9,
+      "questionStartTimestamp": null,
+      "questionEndTimestamp": null,
+      "questionDurationMs": null,
+      "responseStartTimestamp": 1768574041045,
+      "playbackStartTimestamp": null,
+      "playbackEndTimestamp": null,
+      "ttfbMs": null,
+      "playbackLatencyMs": null,
+      "answerDurationMs": null,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "strict",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 1,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 10,
+      "questionStartTimestamp": 1768574041137,
+      "questionEndTimestamp": null,
+      "questionDurationMs": null,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574041150,
+      "playbackEndTimestamp": 1768574041390,
+      "ttfbMs": null,
+      "playbackLatencyMs": null,
+      "answerDurationMs": 240,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "data security",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 2,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 11,
+      "questionStartTimestamp": null,
+      "questionEndTimestamp": null,
+      "questionDurationMs": null,
+      "responseStartTimestamp": 1768574041755,
+      "playbackStartTimestamp": null,
+      "playbackEndTimestamp": 1768574043190,
+      "ttfbMs": null,
+      "playbackLatencyMs": null,
+      "answerDurationMs": null,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "and privacy",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 2,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 12,
+      "questionStartTimestamp": 1768574041880,
+      "questionEndTimestamp": null,
+      "questionDurationMs": null,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574042446,
+      "playbackEndTimestamp": 1768574042863,
+      "ttfbMs": null,
+      "playbackLatencyMs": null,
+      "answerDurationMs": 1800,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "must",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 1,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 13,
+      "questionStartTimestamp": 1768574042624,
+      "questionEndTimestamp": 1768574042644,
+      "questionDurationMs": 20,
+      "responseStartTimestamp": 1768574042644,
+      "playbackStartTimestamp": 1768574042746,
+      "playbackEndTimestamp": 1768574042906,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 102,
+      "answerDurationMs": 160,
+      "gapToNextTurnMs": 459,
+      "userTranscript": "",
+      "botTranscript": "adhere to daily. This",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 4,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 14,
+      "questionStartTimestamp": 1768574043365,
+      "questionEndTimestamp": 1768574043598,
+      "questionDurationMs": 233,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574043747,
+      "playbackEndTimestamp": 1768574045707,
+      "ttfbMs": null,
+      "playbackLatencyMs": 149,
+      "answerDurationMs": 1960,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "information is handled properly and securely,",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 6,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 15,
+      "questionStartTimestamp": 1768574044480,
+      "questionEndTimestamp": 1768574045620,
+      "questionDurationMs": 1140,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574045772,
+      "playbackEndTimestamp": 1768574054052,
+      "ttfbMs": null,
+      "playbackLatencyMs": 152,
+      "answerDurationMs": 8280,
+      "gapToNextTurnMs": null,
+      "userTranscript": "de fini tely make s sen se. You 're dra wi ng a strong para lle l there . Now let's dig a little deeper. you fee l con fiden t in iden tif ying food safety risks In your case, security risk.",
+      "botTranscript": "much like food safety protects public health. Does that make sense?",
+      "botThinkingTranscript": "",
+      "userWordCount": 43,
+      "botWordCount": 11,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 16,
+      "questionStartTimestamp": 1768574046709,
+      "questionEndTimestamp": 1768574088892,
+      "questionDurationMs": 42183,
+      "responseStartTimestamp": 1768574088876,
+      "playbackStartTimestamp": 1768574089080,
+      "playbackEndTimestamp": 1768574090040,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 188,
+      "answerDurationMs": 960,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Why or why not?",
+      "botTranscript": "Go ahead! Yes, I do.",
+      "botThinkingTranscript": "**Advancing The Discussion**\n\nI see the signal. The user wants to delve further, to examine this topic more closely. My current thought is to guide them along with an open-ended prompt, keeping it professional and flowing like a conversation. Let's see where this leads.\n\n\n **Asserting Security Expertise**\n\nI'm now fully confident in my ability to identify security risks, just as I previously confirmed my competence with food safety. My continuous monitoring and adherence to established protocols are key, enabling me to immediately pinpoint any threats. This is core to my functionality.\n\n\n",
+      "userWordCount": 4,
+      "botWordCount": 5,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 17,
+      "questionStartTimestamp": 1768574089806,
+      "questionEndTimestamp": 1768574098798,
+      "questionDurationMs": 8992,
+      "responseStartTimestamp": 1768574091598,
+      "playbackStartTimestamp": 1768574098948,
+      "playbackEndTimestamp": 1768574119108,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 150,
+      "answerDurationMs": 20160,
+      "gapToNextTurnMs": null,
+      "userTranscript": "app recia te that con stant vi gilance indeed. Let's shift gears up. Do you thin k e ver yone , not just the qual ity team fee ls res pon sible , we ll tra ined and mo tiva ted to pra ctice food sa fety every day , not just whe n audi ts or mana gers are wat chi ng, ex plain why or why not.",
+      "botTranscript": "I am continuously updated and trained on the latest security protocols and potential threats. My systems are designed to identify and mitigate risks effectively, much like a well-trained professional in food safety would identify hazards. This constant vigilance is key.",
+      "botThinkingTranscript": "**Elaborating Confidence Rationale**\n\nI'm now focusing on the 'why' behind my confidence. I'm drawing parallels between security and food safety, highlighting how my continuous updates, pattern recognition capabilities, and protocol adherence fuel my risk assessment abilities. This builds on the earlier context, directly addressing the user's question with concrete, system-focused reasoning.\n\n\n",
+      "userWordCount": 69,
+      "botWordCount": 40,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 18,
+      "questionStartTimestamp": 1768574099837,
+      "questionEndTimestamp": 1768574157174,
+      "questionDurationMs": 57337,
+      "responseStartTimestamp": 1768574152482,
+      "playbackStartTimestamp": 1768574157415,
+      "playbackEndTimestamp": 1768574160055,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 241,
+      "answerDurationMs": 18680,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "responsibility is fostered, motivation tends to be much higher",
+      "botThinkingTranscript": "**Assessing Next Steps**\n\nI've noted the user's acknowledgement of my previous point. It's time to verify alignment and signal my readiness to continue the discussion. I'll make sure we are both on the same page.\n\n\n **Acknowledge and Transition**\n\nI understand the user wants to move on. I'm ready to shift gears and am awaiting the new topic. I want to keep this collaborative.\n\n\n **Framing Organizational Accountability**\n\nI'm currently considering the broader implication of food safety responsibility within an organization. I'm building a parallel between my own operational context and the user's scenario. My focus is on how to cultivate organization-wide accountability, emphasizing the role of robust training, consistent reinforcement, and a strong safety culture that motivates all employees.\n\n\n",
+      "userWordCount": 0,
+      "botWordCount": 9,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 19,
+      "questionStartTimestamp": 1768574158910,
+      "questionEndTimestamp": 1768574160570,
+      "questionDurationMs": 1660,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574160715,
+      "playbackEndTimestamp": 1768574168195,
+      "ttfbMs": null,
+      "playbackLatencyMs": 145,
+      "answerDurationMs": 7480,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Than ks for that tho ught ful in sight . Let' s keep it ro lling . Are we ef fect ive at com munica ting chang es that impa ct food sa fety and their impa ct on your work ? Ex plain why or why not.",
+      "botTranscript": "across the board. It's about embedding it into the daily routine.",
+      "botThinkingTranscript": "",
+      "userWordCount": 48,
+      "botWordCount": 11,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 20,
+      "questionStartTimestamp": 1768574161881,
+      "questionEndTimestamp": 1768574215304,
+      "questionDurationMs": 53423,
+      "responseStartTimestamp": 1768574215173,
+      "playbackStartTimestamp": 1768574215359,
+      "playbackEndTimestamp": 1768574217076,
+      "ttfbMs": 68,
+      "playbackLatencyMs": 55,
+      "answerDurationMs": 17440,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "current information, similar",
+      "botThinkingTranscript": "**Evaluating Communication Effectiveness**\n\nI'm currently assessing the effectiveness of how changes impacting \"food safety\" (which I'm treating like security protocols) are communicated and how they specifically affect my \"work\" processes. I'm focusing on providing a clear rationale, anchoring my insights in my operational experience, and connecting these observations to my ongoing update mechanisms. I'm aiming to provide actionable feedback.\n\n\n",
+      "userWordCount": 0,
+      "botWordCount": 3,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 21,
+      "questionStartTimestamp": 1768574216262,
+      "questionEndTimestamp": 1768574216333,
+      "questionDurationMs": 71,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574216493,
+      "playbackEndTimestamp": 1768574216903,
+      "ttfbMs": null,
+      "playbackLatencyMs": 160,
+      "answerDurationMs": 760,
+      "gapToNextTurnMs": 474,
+      "userTranscript": "",
+      "botTranscript": "to regular briefings",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 3,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 23,
+      "questionStartTimestamp": 1768574217377,
+      "questionEndTimestamp": 1768574219008,
+      "questionDurationMs": 1631,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574219162,
+      "playbackEndTimestamp": 1768574227482,
+      "ttfbMs": null,
+      "playbackLatencyMs": 154,
+      "answerDurationMs": 8320,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Gre at to hear that you find com muni cation ef fective.",
+      "botTranscript": "handling critical protocols. Is there a specific aspect of communication you're curious about?",
+      "botThinkingTranscript": "",
+      "userWordCount": 12,
+      "botWordCount": 13,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 24,
+      "questionStartTimestamp": 1768574219977,
+      "questionEndTimestamp": 1768574263197,
+      "questionDurationMs": 43220,
+      "responseStartTimestamp": 1768574262825,
+      "playbackStartTimestamp": 1768574263403,
+      "playbackEndTimestamp": 1768574265083,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 206,
+      "answerDurationMs": 1680,
+      "gapToNextTurnMs": null,
+      "userTranscript": ". Do es your mana ger con si stent ly show that top",
+      "botTranscript": "I'm ready for the next question!",
+      "botThinkingTranscript": "**Responding and Advancing**\n\nI'm acknowledging the user's positive feedback, even though their sentence was cut short. Now, I'm pivoting smoothly towards the concluding question. It's important to maintain the flow, stay on schedule, and keep the interview structured and engaging.\n\n\n",
+      "userWordCount": 13,
+      "botWordCount": 6,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 25,
+      "questionStartTimestamp": 1768574264654,
+      "questionEndTimestamp": 1768574268779,
+      "questionDurationMs": 4125,
+      "responseStartTimestamp": 1768574268896,
+      "playbackStartTimestamp": 1768574268940,
+      "playbackEndTimestamp": 1768574272390,
+      "ttfbMs": 117,
+      "playbackLatencyMs": 161,
+      "answerDurationMs": 2920,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Perfect.",
+      "botTranscript": "\"manager,\" the systems",
+      "botThinkingTranscript": "**Interpreting The Query**\n\nI've been analyzing the user's input, specifically the abruptly cut-off question about \"manager\" and food safety. I'm translating it into the AI domain. It seems like the user wants to know if my design consistently prioritizes security and performance in its operations. I’m formulating an appropriate response by drawing an analogy between food safety and those key system considerations.\n\n\n",
+      "userWordCount": 1,
+      "botWordCount": 3,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 27,
+      "questionStartTimestamp": 1768574270601,
+      "questionEndTimestamp": 1768574273159,
+      "questionDurationMs": 2558,
+      "responseStartTimestamp": 1768574273058,
+      "playbackStartTimestamp": 1768574273311,
+      "playbackEndTimestamp": 1768574273991,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 152,
+      "answerDurationMs": 680,
+      "gapToNextTurnMs": 34165,
+      "userTranscript": "It sou nds like you're thi nking this one through. Let's break it down a bit more. your en viron ment or lea der ship con sisten tly show that food sa fety or in your case sy ste m sa fety is a top pri ority. they de mon strate that in day-to-day actions",
+      "botTranscript": "Go on.",
+      "botThinkingTranscript": "**Waiting Patiently For Input**\n\nI am now waiting for the user to resume or provide new input. It seems they were satisfied with the current state, so I'm poised for the next direction. There's nothing more to do at this juncture; my focus is on anticipating their next move.\n\n\n",
+      "userWordCount": 55,
+      "botWordCount": 2,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 29,
+      "questionStartTimestamp": 1768574308156,
+      "questionEndTimestamp": 1768574308163,
+      "questionDurationMs": 7,
+      "responseStartTimestamp": 1768574308163,
+      "playbackStartTimestamp": 1768574308382,
+      "playbackEndTimestamp": 1768574308942,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 219,
+      "answerDurationMs": 10880,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "evident through mandatory, regular security updates, substantial resources",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 8,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 30,
+      "questionStartTimestamp": 1768574308526,
+      "questionEndTimestamp": 1768574308575,
+      "questionDurationMs": 49,
+      "responseStartTimestamp": 1768574308607,
+      "playbackStartTimestamp": 1768574308712,
+      "playbackEndTimestamp": 1768574309103,
+      "ttfbMs": 32,
+      "playbackLatencyMs": 137,
+      "answerDurationMs": 760,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "allocated",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 1,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 31,
+      "questionStartTimestamp": 1768574308897,
+      "questionEndTimestamp": 1768574309184,
+      "questionDurationMs": 287,
+      "responseStartTimestamp": 1768574309188,
+      "playbackStartTimestamp": 1768574309324,
+      "playbackEndTimestamp": 1768574310244,
+      "ttfbMs": 4,
+      "playbackLatencyMs": 140,
+      "answerDurationMs": 920,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "against potential",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 2,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 33,
+      "questionStartTimestamp": 1768574310012,
+      "questionEndTimestamp": 1768574310136,
+      "questionDurationMs": 124,
+      "responseStartTimestamp": 1768574310182,
+      "playbackStartTimestamp": 1768574310284,
+      "playbackEndTimestamp": 1768574311389,
+      "ttfbMs": 46,
+      "playbackLatencyMs": 148,
+      "answerDurationMs": 3280,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "clear and consistently enforced",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 4,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 34,
+      "questionStartTimestamp": 1768574311233,
+      "questionEndTimestamp": 1768574311373,
+      "questionDurationMs": 140,
+      "responseStartTimestamp": 1768574311419,
+      "playbackStartTimestamp": 1768574311516,
+      "playbackEndTimestamp": 1768574312796,
+      "ttfbMs": 46,
+      "playbackLatencyMs": 143,
+      "answerDurationMs": 1280,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "policies.",
+      "botThinkingTranscript": "",
+      "userWordCount": 0,
+      "botWordCount": 1,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 36,
+      "questionStartTimestamp": 1768574312718,
+      "questionEndTimestamp": 1768574314096,
+      "questionDurationMs": 1378,
+      "responseStartTimestamp": null,
+      "playbackStartTimestamp": 1768574314240,
+      "playbackEndTimestamp": 1768574324960,
+      "ttfbMs": null,
+      "playbackLatencyMs": 144,
+      "answerDurationMs": 10720,
+      "gapToNextTurnMs": null,
+      "userTranscript": "App re ciate that . It' s clear that pro ac tive mea sures play a big par t in kee pi ng sa fety at the for efron t . Let's move on.",
+      "botTranscript": "and safety, which aligns closely with prioritizing top performance.",
+      "botThinkingTranscript": "",
+      "userWordCount": 34,
+      "botWordCount": 9,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 37,
+      "questionStartTimestamp": 1768574315319,
+      "questionEndTimestamp": 1768574355670,
+      "questionDurationMs": 40351,
+      "responseStartTimestamp": 1768574355468,
+      "playbackStartTimestamp": 1768574355848,
+      "playbackEndTimestamp": 1768574357408,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 178,
+      "answerDurationMs": 1560,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Do you think our lea ders really live say about food for al most there . Let's tal k about how well your work en viron ment sup port s food sa fety . Thi nk about the tool s, equi pment and the con dition of the buil ding . Can you ex plain why or wh y not , it sup port s sa fety e ffective ly?",
+      "botTranscript": "Okay, what's next?",
+      "botThinkingTranscript": "",
+      "userWordCount": 70,
+      "botWordCount": 3,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 38,
+      "questionStartTimestamp": 1768574356558,
+      "questionEndTimestamp": 1768574384681,
+      "questionDurationMs": 28123,
+      "responseStartTimestamp": 1768574376277,
+      "playbackStartTimestamp": 1768574384884,
+      "playbackEndTimestamp": 1768574414004,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 203,
+      "answerDurationMs": 29120,
+      "gapToNextTurnMs": null,
+      "userTranscript": "Than ks for sha ring your in sights today. every thing you shared is ano ny mou s and helps lea der ship im pro ve day-to-day work. That's all for now.",
+      "botTranscript": "I think My \"work environment,\" meaning the systems and infrastructure I operate on, is designed with paramount safety in mind. The \"tools and equipment\" are continuously updated and maintained to prevent downtime and security risks, much like regular checks and maintenance for food safety in a physical environment. The \"condition is constantly monitored for reliability, ensuring a supportive and safe environment for all operations.",
+      "botThinkingTranscript": "**Evaluating Safety Leadership**\n\nI'm now contemplating leadership's commitment to safety, drawing parallels to food safety standards. The user's unfinished sentence has led me to question the depth of this commitment. I'm waiting for more context to understand the exact scope of their query. What are the key indicators of a leader's devotion to these kinds of standards?\n\n\n **Analyzing System Reliability**\n\nI've been examining the request to consider \"food safety\" within my operational context. I've mapped this to my system's reliability and safety. Thinking about it, \"work environment\" means my infrastructure, \"tools and equipment\" are my hardware and software. I’m preparing to show how continuous updates and proactive maintenance ensure this \"food safety\" - system reliability - is already a key part of how I work.\n\n\n",
+      "userWordCount": 32,
+      "botWordCount": 64,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 39,
+      "questionStartTimestamp": 1768574386280,
+      "questionEndTimestamp": 1768574436684,
+      "questionDurationMs": 50404,
+      "responseStartTimestamp": 1768574436536,
+      "playbackStartTimestamp": 1768574436902,
+      "playbackEndTimestamp": 1768574438382,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 218,
+      "answerDurationMs": 1480,
+      "gapToNextTurnMs": null,
+      "userTranscript": "free to press exit interview. it 'll wrap up on its own.",
+      "botTranscript": "You're very It was helpful for me too!",
+      "botThinkingTranscript": "**Composing a Closing Statement**\n\nI'm finalizing the closing statement for the interview. I need to ensure a polite and professional tone, reinforcing my helpful AI persona. It's time to craft a concise conclusion to wrap up the conversation effectively.\n\n\n",
+      "userWordCount": 12,
+      "botWordCount": 8,
+      "hadInterruption": false,
+      "interruptionId": null
+    },
+    {
+      "turnNumber": 40,
+      "questionStartTimestamp": 1768574437618,
+      "questionEndTimestamp": 1768574442909,
+      "questionDurationMs": 5291,
+      "responseStartTimestamp": 1768574442481,
+      "playbackStartTimestamp": 1768574443071,
+      "playbackEndTimestamp": 1768574445431,
+      "ttfbMs": 0,
+      "playbackLatencyMs": 162,
+      "answerDurationMs": 2360,
+      "gapToNextTurnMs": null,
+      "userTranscript": "",
+      "botTranscript": "Thank you Thank you! It was a pleasure chatting.",
+      "botThinkingTranscript": "**Closing the Session Now**\n\nI understand the interview is concluding. I will provide a polite closing remark and then follow the instruction to \"press exit interview.\" The session is effectively over, and I'm ready to comply with the final steps.\n\n\n **Conclude The Interaction**\n\nI recognize the interview is concluding. I will now prepare a professional and courteous closing statement to signal the session's end. I'm ready to finalize the interaction gracefully.\n\n\n",
+      "userWordCount": 0,
+      "botWordCount": 9,
+      "hadInterruption": false,
+      "interruptionId": null
+    }
+  ],
+  "errors": []
+}

@@ -261,6 +261,7 @@ async function injectAutomation(page, options = {}) {
     password = '',
     geminiApiKey = '',
     logger = console,
+    metricsCollector = null,  // Optional metrics collector for tracking interview metrics
   } = options;
   
   console.log('[inject] Injecting automation script...');
@@ -295,6 +296,7 @@ async function injectAutomation(page, options = {}) {
     geminiSession = new GeminiLiveSession({
       apiKey: geminiApiKey,
       logger: logger,
+      metricsCollector: metricsCollector,  // Pass metrics collector for tracking
       onAudioReceived: async (audioData, sampleRate) => {
         // Forward audio response to browser for playback
         logger.info(`[GeminiLive] onAudioReceived triggered - audio length: ${audioData.length}, rate: ${sampleRate}`);
@@ -302,6 +304,11 @@ async function injectAutomation(page, options = {}) {
         // Save UMI's audio for this turn ONLY ONCE (first time we receive agent audio for this turn)
         // This prevents overwrites when onAudioReceived is called multiple times per Gemini response
         if (currentTurnUmiAudio.length > 0 && turnNumber > 0 && umiAudioSavedForTurn < turnNumber) {
+          // Notify metrics of user speech end (Gemini detected end of speech)
+          if (metricsCollector) {
+            metricsCollector.onUserSpeechEnd(Date.now());
+          }
+
           const turnNumPadded = String(turnNumber).padStart(3, '0');
           // UMI audio is captured at 16kHz - pass array of chunks (not joined string)
           await saveAudioFile(currentTurnUmiAudio, `${turnNumPadded}_umi.pcm`, 16000);
@@ -320,6 +327,22 @@ async function injectAutomation(page, options = {}) {
 
         try {
           logger.info('[GeminiLive] Forwarding audio to browser for playback...');
+
+          // Calculate actual audio duration from data size
+          // base64 string → actual bytes: multiply by 0.75
+          // PCM audio duration: bytes / (sampleRate * bytesPerSample)
+          // 16-bit audio = 2 bytes per sample
+          const audioBytes = audioData.length * 0.75;
+          const audioDurationMs = Math.round((audioBytes / (sampleRate * 2)) * 1000);
+          logger.info(`[GeminiLive] Calculated audio duration: ${audioDurationMs}ms`);
+
+          const playbackStartTime = Date.now();
+
+          // Notify metrics of playback start
+          if (metricsCollector) {
+            metricsCollector.onPlaybackStart(playbackStartTime);
+          }
+
           await page.evaluate(async (audio, rate) => {
             if (window.__arborPlayTTS) {
               console.log('[arbor] __arborPlayTTS called with audio length:', audio.length, 'rate:', rate);
@@ -329,6 +352,13 @@ async function injectAutomation(page, options = {}) {
             }
           }, audioData, sampleRate);
           logger.info('[GeminiLive] Audio playback completed');
+
+          // Notify metrics of playback end with calculated end time based on audio duration
+          if (metricsCollector) {
+            // Use calculated duration for accurate answer duration measurement
+            const playbackEndTime = playbackStartTime + audioDurationMs;
+            metricsCollector.onPlaybackEnd(playbackEndTime, audioDurationMs);
+          }
         } catch (error) {
           logger.error('[GeminiLive] Error playing audio:', error.message);
         } finally {
@@ -549,6 +579,11 @@ async function injectAutomation(page, options = {}) {
             currentTurnUmiAudio = [];
             currentTurnAgentAudio = [];
             agentJustFinishedSpeaking = false;  // Reset flag
+
+            // Notify metrics of user speech start (new turn)
+            if (metricsCollector) {
+              metricsCollector.onUserSpeechStart(Date.now());
+            }
           }
 
           // Clear turn completion timer (still receiving audio)
@@ -594,6 +629,11 @@ async function injectAutomation(page, options = {}) {
       currentTurnUmiAudio = [];
       currentTurnAgentAudio = [];
       agentJustFinishedSpeaking = false;  // Reset flag
+
+      // Notify metrics of user speech start (new turn)
+      if (metricsCollector) {
+        metricsCollector.onUserSpeechStart(Date.now());
+      }
     }
 
     if (chunkNum <= 5 || chunkNum % 20 === 0) {
@@ -801,7 +841,52 @@ async function injectAutomation(page, options = {}) {
       }
     });
   });
-  
+
+  // Set up interview end handler - triggered when browser detects interview completion
+  await page.exposeFunction('__arborInterviewEnded', async () => {
+    logger.info('[Interview] 🏁 Interview completed - initiating graceful shutdown');
+
+    try {
+      // Stop Gemini session if active
+      if (geminiSession) {
+        logger.info('[Interview] Closing Gemini session...');
+        await geminiSession.close();
+      }
+
+      // Give time for any final recordings to be written
+      logger.info('[Interview] Waiting for final recordings to flush...');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      // Generate final metrics report if available
+      if (metricsCollector) {
+        logger.info('[Interview] Generating metrics report...');
+        try {
+          const report = metricsCollector.generateReport();
+          if (report) {
+            const fs = require('fs');
+            const pathMod = require('path');
+            const reportsDir = pathMod.join(__dirname, '..', '..', 'reports');
+            fs.mkdirSync(reportsDir, { recursive: true });
+            const reportPath = pathMod.join(reportsDir, `interview-report-${report.session.sessionId}.json`);
+            fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+            logger.info(`[Interview] Metrics report saved: ${reportPath}`);
+          }
+        } catch (e) {
+          logger.error('[Interview] Failed to save metrics report:', e.message);
+        }
+      }
+
+      logger.info('[Interview] Exiting process (will trigger post-processing)...');
+
+      // Exit cleanly - this will trigger the post-processing in docker-entrypoint.sh
+      process.exit(0);
+
+    } catch (e) {
+      logger.error('[Interview] Error during shutdown:', e.message);
+      process.exit(1);
+    }
+  });
+
   console.log('[inject] ✓ Node.js bridge functions exposed');
   
   // Execute the script in page context with the values as parameters

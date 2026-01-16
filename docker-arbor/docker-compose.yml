@@ -64,6 +64,7 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./recordings:/app/recordings
+      - ./reports:/app/reports
     
     # Restart policy
     restart: unless-stopped

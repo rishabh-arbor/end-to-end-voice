@@ -42,7 +42,14 @@ RUN apt-get update && apt-get install -y \
     # noVNC for browser-based VNC access
     novnc \
     websockify \
+    # Python for Whisper (speech-to-text)
+    python3 \
+    python3-pip \
+    python3-venv \
     && rm -rf /var/lib/apt/lists/*
+
+# Install OpenAI Whisper for transcription (free, runs locally)
+RUN pip3 install --break-system-packages openai-whisper
 
 # Create app directory
 WORKDIR /app

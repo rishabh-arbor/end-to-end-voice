@@ -224,6 +224,30 @@ echo "[app] Starting application..."
 echo "Command: $@"
 echo ""
 
-# Execute the main command (passed as arguments)
-exec "$@"
+# Run the main application
+"$@"
+APP_EXIT_CODE=$?
+
+# =====================================================
+# Post-Processing (runs after interview ends)
+# =====================================================
+
+echo ""
+echo "[post-process] Interview ended. Running post-processing..."
+
+# Check if recordings exist
+if [ -d "/app/recordings" ] && [ "$(ls -A /app/recordings/*.pcm 2>/dev/null)" ]; then
+    echo "[post-process] Found recordings. Transcribing with Whisper..."
+
+    # Run post-processor
+    node /app/src/recording/post-processor.js /app/recordings 2>&1 || {
+        echo "[post-process] Post-processing failed, but continuing..."
+    }
+
+    echo "[post-process] ✓ Post-processing complete"
+else
+    echo "[post-process] No recordings found, skipping transcription"
+fi
+
+exit $APP_EXIT_CODE
 

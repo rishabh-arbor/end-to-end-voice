@@ -26,6 +26,10 @@ class GeminiLiveSession {
     this.onTranscriptReceived = options.onTranscriptReceived || (() => {});
     this.onError = options.onError || (() => {});
 
+    // Metrics callbacks (optional)
+    this.metricsCollector = options.metricsCollector || null;
+    this.sessionId = options.sessionId || `gemini_${Date.now()}`;
+
     this.client = null;
     this.session = null;
     this.isConnected = false;
@@ -55,6 +59,10 @@ class GeminiLiveSession {
       const config = {
         responseModalities: [Modality.AUDIO],  // Audio output only
         systemInstruction: this.systemInstruction,
+        // Enable input audio transcription (what Gemini heard from user)
+        inputAudioTranscription: {},
+        // Enable output audio transcription (what Gemini actually speaks)
+        outputAudioTranscription: {},
         // Optional: Add speech config for voice customization
         speechConfig: {
           voiceConfig: {
@@ -242,7 +250,38 @@ class GeminiLiveSession {
       if (message.setupComplete) {
         this.isReady = true;
         this.logger.info('[GeminiLive] Setup complete, ready to process audio');
+
+        // Notify metrics collector that session is ready
+        if (this.metricsCollector) {
+          this.metricsCollector.onSessionStart(this.sessionId, {
+            geminiModel: GEMINI_LIVE_MODEL
+          });
+        }
         return;
+      }
+
+      // Handle input transcription (what Gemini heard from user/Umi)
+      if (message.serverContent?.inputTranscription) {
+        const userText = message.serverContent.inputTranscription.text ||
+                        message.serverContent.inputTranscription.transcript || '';
+        if (userText) {
+          this.logger.info('[GeminiLive] Input transcript:', userText.substring(0, 80));
+          if (this.metricsCollector) {
+            this.metricsCollector.onUserTranscript(userText);
+          }
+        }
+      }
+
+      // Handle output transcription (what Gemini actually SPOKE - the real bot words)
+      if (message.serverContent?.outputTranscription) {
+        const botSpokenText = message.serverContent.outputTranscription.text ||
+                             message.serverContent.outputTranscription.transcript || '';
+        if (botSpokenText) {
+          this.logger.info('[GeminiLive] Output transcript (spoken):', botSpokenText.substring(0, 80));
+          if (this.metricsCollector) {
+            this.metricsCollector.onBotSpokenTranscript(botSpokenText);
+          }
+        }
       }
 
       // Handle server content (responses)
@@ -254,6 +293,11 @@ class GeminiLiveSession {
           // Handle audio response - buffer chunks instead of playing immediately
           if (part.inlineData && part.inlineData.mimeType && part.inlineData.mimeType.startsWith('audio/')) {
             const audioData = part.inlineData.data;  // Base64 encoded PCM audio
+
+            // Notify metrics of first audio received (TTFB)
+            if (this.audioBuffer.length === 0 && this.metricsCollector) {
+              this.metricsCollector.onFirstAudioReceived(Date.now());
+            }
 
             // Add to buffer
             this.audioBuffer.push(audioData);
@@ -273,6 +317,11 @@ class GeminiLiveSession {
           if (part.text) {
             this.logger.debug('[GeminiLive] Received text:', part.text.substring(0, 50));
             this.onTranscriptReceived(part.text);
+
+            // Notify metrics of bot transcript
+            if (this.metricsCollector) {
+              this.metricsCollector.onBotTranscript(part.text);
+            }
           }
         }
       }
@@ -315,6 +364,11 @@ class GeminiLiveSession {
   _handleError(error) {
     this.logger.error('[GeminiLive] WebSocket error:', error.message || error);
     this.onError(error);
+
+    // Notify metrics of error
+    if (this.metricsCollector) {
+      this.metricsCollector.onError(error, 'websocket');
+    }
   }
 
   /**
@@ -324,6 +378,11 @@ class GeminiLiveSession {
     this.logger.info(`[GeminiLive] Session closed: ${event.code} ${event.reason || ''}`);
     this.isConnected = false;
     this.isReady = false;
+
+    // Notify metrics of connection close
+    if (this.metricsCollector) {
+      this.metricsCollector.onConnectionClosed(event.code, event.reason || '');
+    }
   }
 
   /**
